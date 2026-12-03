@@ -18,7 +18,7 @@
 
   const DEFAULT_FINANCE={
     leads:0,conversionPct:0,averageOrderValue:0,variableCostPerOrder:0,
-    fixedCostsExMarketing:0,marketingSpend:0,newCustomers:0,
+    fixedCostsExMarketing:0,acquisitionCosts:0,newCustomers:0,
     investment:0,additionalFixedPerPeriod:0,additionalOrders:0,periodMonths:1
   };
 
@@ -30,44 +30,126 @@
     urgency:0.10
   };
 
+  const LEGACY_DIAGNOSTIC_MAP=[0,3,4,4,5,6,7,7];
+
   function finiteNumber(value,fallback=0){
     if(value===null || value===undefined || value==="") return fallback;
     const n=Number(value);
     return Number.isFinite(n)?n:fallback;
   }
 
+  function validScore(value){
+    if(value===null || value===undefined || value==="") return false;
+    const n=Number(value);
+    return Number.isInteger(n) && n>=1 && n<=5;
+  }
+
+  function normalizeDiagnosticRows(input){
+    const rows=Array.isArray(input)?input:[];
+    if(rows.length===DIAGNOSTIC_AREAS.length){
+      return DIAGNOSTIC_AREAS.map((area,i)=>{
+        const d=rows[i]&&typeof rows[i]==="object"?rows[i]:{};
+        return {
+          score:validScore(d.score)?String(Number(d.score)):"",
+          applicability:d.applicability==="Не применима"?"Не применима":"Применима",
+          evidence:["A — подтверждено","B — хорошо подтверждено","C — гипотеза","D — неизвестно"].includes(d.evidence)?d.evidence:"D — неизвестно",
+          note:String(d.note==null?"":d.note),
+          source:String(d.source==null?"":d.source)
+        };
+      });
+    }
+
+    const buckets=DIAGNOSTIC_AREAS.map(()=>[]);
+    if(rows.length===8){
+      rows.forEach((row,oldIndex)=>{
+        const target=LEGACY_DIAGNOSTIC_MAP[oldIndex];
+        if(target!==undefined) buckets[target].push(row&&typeof row==="object"?row:{});
+      });
+    }
+
+    return DIAGNOSTIC_AREAS.map((area,i)=>{
+      const bucket=buckets[i];
+      if(!bucket.length){
+        return {score:"",applicability:"Применима",evidence:"D — неизвестно",note:"",source:""};
+      }
+      const validScores=bucket.map(x=>x.score).filter(validScore).map(Number);
+      const distinctScores=[...new Set(validScores)];
+      const score=distinctScores.length===1?String(distinctScores[0]):"";
+      const applicability=bucket.every(x=>x.applicability==="Не применима")?"Не применима":"Применима";
+      const evidenceOrder=["A — подтверждено","B — хорошо подтверждено","C — гипотеза","D — неизвестно"];
+      const evidences=bucket.map(x=>x.evidence).filter(x=>evidenceOrder.includes(x));
+      const evidence=evidences.sort((a,b)=>evidenceOrder.indexOf(a)-evidenceOrder.indexOf(b))[0]||"D — неизвестно";
+      const notes=bucket.map(x=>String(x.note||"").trim()).filter(Boolean);
+      const sources=bucket.map(x=>String(x.source||"").trim()).filter(Boolean);
+      if(validScores.length>1 && distinctScores.length>1){
+        notes.push("Оценка старой объединённой области не перенесена: в исходных областях были разные баллы. Требуется повторная оценка.");
+      }
+      if(bucket.length>1 && bucket.some(x=>x.score!==undefined && x.score!==null && x.score!=="")){
+        if(validScores.length>1 && distinctScores.length===1){
+          notes.push("Сохранена одинаковая оценка двух объединённых старых областей; проверьте её применимость к новой области.");
+        }
+      }
+      return {
+        score:applicability==="Не применима"?"":score,
+        applicability,
+        evidence,
+        note:notes.join("\n"),
+        source:[...new Set(sources)].join("\n")
+      };
+    });
+  }
+
   function calculateFinance(raw){
     const f={...DEFAULT_FINANCE,...(raw&&typeof raw==="object"?raw:{})};
     const warnings=[];
+    const rawAcquisition=f.acquisitionCosts!==undefined?f.acquisitionCosts:f.marketingSpend;
+    const rawInputs={
+      leads:f.leads,conversionPct:f.conversionPct,averageOrderValue:f.averageOrderValue,
+      variableCostPerOrder:f.variableCostPerOrder,fixedCostsExMarketing:f.fixedCostsExMarketing,
+      acquisitionCosts:rawAcquisition,newCustomers:f.newCustomers,investment:f.investment,
+      additionalFixedPerPeriod:f.additionalFixedPerPeriod,additionalOrders:f.additionalOrders,
+      periodMonths:f.periodMonths
+    };
+
+    for(const [key,value] of Object.entries(rawInputs)){
+      if(value!==null && value!==undefined && value!=="" && !Number.isFinite(Number(value))){
+        warnings.push("Некорректное числовое значение: "+key+". Для расчёта принято 0.");
+      }else if(value!==null && value!==undefined && value!=="" && Number(value)<0){
+        warnings.push("Отрицательное значение для "+key+" ограничено нулём.");
+      }
+    }
+
     const leads=Math.max(0,finiteNumber(f.leads));
-    const conversionPctInput=finiteNumber(f.conversionPct);
-    const conversionPct=Math.min(100,Math.max(0,conversionPctInput));
+    const conversionInput=finiteNumber(f.conversionPct);
+    const conversionPct=Math.min(100,Math.max(0,conversionInput));
     const averageOrderValue=Math.max(0,finiteNumber(f.averageOrderValue));
     const variableCostPerOrder=Math.max(0,finiteNumber(f.variableCostPerOrder));
     const fixedCostsExMarketing=Math.max(0,finiteNumber(f.fixedCostsExMarketing));
-    const marketingSpend=Math.max(0,finiteNumber(f.marketingSpend));
+    const acquisitionCosts=Math.max(0,finiteNumber(rawAcquisition));
     const newCustomers=Math.max(0,finiteNumber(f.newCustomers));
     const investment=Math.max(0,finiteNumber(f.investment));
     const additionalFixedPerPeriod=Math.max(0,finiteNumber(f.additionalFixedPerPeriod));
     const additionalOrders=Math.max(0,finiteNumber(f.additionalOrders));
     const periodMonths=Math.max(0,finiteNumber(f.periodMonths));
 
-    if(conversionPctInput>100) warnings.push("Конверсия ограничена 100%.");
+    if(conversionInput>100) warnings.push("Конверсия выше 100% ограничена 100%; проверьте числитель и знаменатель.");
+    if(conversionInput<0) warnings.push("Отрицательная конверсия ограничена нулём.");
     if(variableCostPerOrder>averageOrderValue) warnings.push("Переменные затраты выше среднего чека: маржинальный вклад отрицательный.");
     if(newCustomers===0) warnings.push("CAC не рассчитывается: укажите число новых привлечённых клиентов.");
     if(periodMonths===0) warnings.push("Период расчёта должен быть больше нуля.");
-    warnings.push("Постоянные расходы должны быть указаны без маркетинговых расходов, поскольку маркетинг учитывается отдельной строкой.");
-    warnings.push("Упрощённая точка безубыточности предполагает один продукт/сопоставимый средний маржинальный вклад и маркетинговый бюджет как расход периода.");
+    warnings.push("Постоянные расходы должны быть указаны без расходов на привлечение, поскольку затраты на привлечение учитываются отдельной строкой.");
+    warnings.push("CAC использует атрибутированные затраты на привлечение и новых клиентов. Состав затрат и правило атрибуции нужно согласовать до сравнения.");
+    warnings.push("Упрощённая точка безубыточности предполагает один продукт или взвешенный средний маржинальный вклад за тот же период.");
 
     const orders=leads*conversionPct/100;
     const revenue=orders*averageOrderValue;
     const variableCosts=orders*variableCostPerOrder;
     const contribution=revenue-variableCosts;
-    const resultBeforeTaxAndUnmodelledItems=contribution-fixedCostsExMarketing-marketingSpend;
+    const resultBeforeTaxAndUnmodelledItems=contribution-fixedCostsExMarketing-acquisitionCosts;
     const contributionPerOrder=averageOrderValue-variableCostPerOrder;
-    const cac=newCustomers>0?marketingSpend/newCustomers:null;
+    const cac=newCustomers>0?acquisitionCosts/newCustomers:null;
     const breakEvenOrders=contributionPerOrder>0
-      ?(fixedCostsExMarketing+marketingSpend)/contributionPerOrder
+      ?(fixedCostsExMarketing+acquisitionCosts)/contributionPerOrder
       :null;
 
     const incrementalContribution=additionalOrders*contributionPerOrder;
@@ -80,12 +162,13 @@
 
     return {
       orders,revenue,variableCosts,contribution,resultBeforeTaxAndUnmodelledItems,
-      contributionPerOrder,cac,breakEvenOrders,incrementalContribution,
+      contributionPerOrder,acquisitionCosts,cac,breakEvenOrders,incrementalContribution,
       incrementalNetPerPeriod,netAfterInitialInvestment,roiForSelectedPeriod,
       paybackMonths,warnings,
       assumptions:{
-        fixedCostsExcludeMarketing:true,
+        fixedCostsExcludeAcquisitionCosts:true,
         cacUsesNewCustomers:true,
+        cacUsesAttributedAcquisitionCosts:true,
         breakEvenSingleProductOrWeightedAverage:true,
         notFullCashFlowForecast:true
       }
@@ -95,7 +178,7 @@
   function scoreOpportunity(item){
     const p=item&&typeof item==="object"?item:{};
     const keys=Object.keys(PRIORITY_WEIGHTS);
-    const missing=keys.filter(k=>!Number.isFinite(Number(p[k])) || Number(p[k])<1 || Number(p[k])>5);
+    const missing=keys.filter(k=>!Number.isFinite(Number(p[k])) || p[k]==="" || Number(p[k])<1 || Number(p[k])>5);
     const gate=p.riskGate||"Не оценён";
     if(gate==="Критический риск"){
       return {score:null,status:"Заблокировано: критический риск",weights:PRIORITY_WEIGHTS,missing};
@@ -112,14 +195,16 @@
 
   function diagnosticCoverage(items){
     const rows=Array.isArray(items)?items:[];
-    const filled=rows.filter(x=>x && (x.applicability==="Не применима" || (x.score!=="" && x.score!==null && x.score!==undefined))).length;
-    const evidenceReady=rows.filter(x=>x && x.applicability!=="Не применима" && (x.evidence==="A — подтверждено" || x.evidence==="B — хорошо подтверждено")).length;
-    const notApplicable=rows.filter(x=>x && x.applicability==="Не применима").length;
+    const used=rows.slice(0,DIAGNOSTIC_AREAS.length);
+    const filled=used.filter(x=>x && (x.applicability==="Не применима" || validScore(x.score))).length;
+    const evidenceReady=used.filter(x=>x && x.applicability!=="Не применима" && validScore(x.score) && (x.evidence==="A — подтверждено" || x.evidence==="B — хорошо подтверждено")).length;
+    const notApplicable=used.filter(x=>x && x.applicability==="Не применима").length;
     return {
       total:DIAGNOSTIC_AREAS.length,
-      filled:Math.min(filled,DIAGNOSTIC_AREAS.length),
-      evidenceReady:Math.min(evidenceReady,DIAGNOSTIC_AREAS.length),
-      notApplicable:Math.min(notApplicable,DIAGNOSTIC_AREAS.length)
+      filled,
+      evidenceReady,
+      notApplicable,
+      unknown:DIAGNOSTIC_AREAS.length-filled
     };
   }
 
@@ -128,6 +213,8 @@
     DEFAULT_FINANCE,
     PRIORITY_WEIGHTS,
     finiteNumber,
+    validScore,
+    normalizeDiagnosticRows,
     calculateFinance,
     scoreOpportunity,
     diagnosticCoverage
