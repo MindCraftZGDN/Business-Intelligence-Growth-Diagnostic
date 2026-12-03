@@ -84,22 +84,25 @@ SHA-256 подтверждает совпадение файлов с довер
 - [ ] Для каждого балла заполнены claim, source_ids, period, limitations, confidence и next_check.
 - [ ] Неприменимость обоснована; отсутствие данных не превращено в балл 1.
 - [ ] Координатор получил формы раздельно, зафиксировал UTC timestamps и SHA-256 файлов; после сдачи формы не перезаписываются.
-- [ ] До запуска компаратора пройден локальный валидатор custody register.
+- [ ] До сравнения пройден локальный custody validator и запущен единый оркестратор; отдельная ручная подстановка другого evidence register не используется.
 
-Команда из приватной рабочей папки:
+Команда полного сравнения диагностических областей из приватной рабочей папки:
 ```bash
-node tools/validate-independent-assessment-run.js \
+node tools/run-frozen-assessment-comparison.js diagnostic \
   assessment-custody.csv \
   assessor-instructions.md \
   pack/evidence-manifest.json \
   "$TRUSTED_MANIFEST_SHA256" \
   "$TRUSTED_CUSTODY_SHA256" \
-  pack/evidence-register.csv
+  pack/evidence-register.csv \
+  diagnostic-comparison.md
 ```
+
+Для A/B приоритизации использовать режим `prioritization` и отдельный файл `prioritization-comparison.md`.
 
 Шаблоны: [реестр custody](templates/independent-assessment-custody-template.csv) и [инструкция оценщику](templates/independent-assessor-instructions.md).
 
-Валидатор проверяет два слота A/B, разные assessor IDs и отдельные физические файлы форм (включая hard-link aliases), общий доверенный pack hash, одинаковую инструкцию, время проверки manifest до отправки, рассмотрение конфликтов и предыдущей вовлечённости, blinding acknowledgements, время сдачи, SHA-256 форм и доверенный SHA-256 самого custody register. Несовпадение внешнего hash останавливает проверку до разбора CSV. Он проверяет записи и целостность, но не может доказать фактическое отсутствие неформальных контактов.
+Оркестратор проверяет два слота A/B, разные assessor IDs и отдельные физические файлы форм (включая hard-link aliases), общий доверенный pack hash, одинаковую инструкцию, время проверки manifest до отправки, рассмотрение конфликтов и предыдущей вовлечённости, blinding acknowledgements, время сдачи, SHA-256 форм и доверенный SHA-256 самого custody register. Он повторно проверяет точные байты evidence register, убеждается, что они входят в frozen manifest, и использует именно эти байты в компараторе. Несовпадение любого hash останавливает работу до расчёта показателей. Он проверяет записи и целостность, но не может доказать фактическое отсутствие неформальных контактов.
 
 ## Gate 4 — сравнение и фасилитация
 
@@ -143,3 +146,6 @@ node tools/validate-independent-assessment-run.js \
 
 
 Валидатор проверяет, что переданный evidence register присутствует в том же доверенном manifest и входит в проверенный список файлов. Передавать компаратору другой, незаманифестированный CSV реестра нельзя.
+
+
+Отчёт создаётся только после успешной проверки custody, реестра и форм; существующий файл отчёта не перезаписывается. Если команда завершается с ошибкой, отчёт не должен интерпретироваться как результат сравнения.
