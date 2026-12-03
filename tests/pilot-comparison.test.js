@@ -134,3 +134,35 @@ test("CLI compares the synthetic forms and writes a Markdown report", () => {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+
+test("Synthetic case operating facts reconcile across appointments, finance, capacity and service mix", () => {
+  const root = path.join(__dirname, "..");
+  const facts = parseCsv(fs.readFileSync(
+    path.join(root, "pilots/synthetic-case-p001/operating-facts.csv"),
+    "utf8"
+  ));
+  const byId = new Map(facts.map(row => [row.fact_id, row]));
+  const value = id => Number(byId.get(id).value);
+
+  assert.equal(value("F05"), value("F06") + value("F07") + value("F08"));
+  assert.equal(value("F16"), value("F13") - value("F14") - value("F15"));
+  assert.equal(Number((value("F11") / value("F10") * 100).toFixed(1)), value("F12"));
+  assert.equal(value("F20") + value("F21") + value("F22"), 100);
+});
+
+test("Every synthetic fact and assessment source ID exists in the evidence register", () => {
+  const root = path.join(__dirname, "..");
+  const base = path.join(root, "pilots/synthetic-case-p001");
+  const evidence = parseCsv(fs.readFileSync(path.join(base, "evidence-register.csv"), "utf8"));
+  const known = new Set(evidence.map(row => row.source_id));
+  const facts = parseCsv(fs.readFileSync(path.join(base, "operating-facts.csv"), "utf8"));
+  const assessorA = parseCsv(fs.readFileSync(path.join(base, "dry-run/assessor-a.csv"), "utf8"));
+  const assessorB = parseCsv(fs.readFileSync(path.join(base, "dry-run/assessor-b.csv"), "utf8"));
+
+  for (const row of [...facts, ...assessorA, ...assessorB]) {
+    for (const sourceId of String(row.source_id || row.source_ids || "").split(";").filter(Boolean)) {
+      assert.ok(known.has(sourceId.trim()), "Unknown evidence source ID " + sourceId);
+    }
+  }
+});
