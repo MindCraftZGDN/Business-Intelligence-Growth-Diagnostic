@@ -331,9 +331,18 @@ if (!browserType) {
         assert.deepEqual(violations, [], "Нарушения доступности в разделе " + view + ": " + JSON.stringify(violations, null, 2));
       };
 
+      const sections = [
+        ["diagnostic", "Диагностика"],
+        ["finance", "Экономика"],
+        ["opportunities", "Возможности"],
+        ["initiatives", "Инициативы и выгоды"],
+        ["decisions", "Журнал решений"]
+      ];
       await scan("Обзор");
-      await page.locator('button[data-tab="finance"]').click();
-      await scan("Экономика");
+      for (const [tab, label] of sections) {
+        await page.locator('button[data-tab="' + tab + '"]').click();
+        await scan(label);
+      }
     });
   });
 
