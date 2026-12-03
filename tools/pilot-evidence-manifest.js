@@ -387,11 +387,11 @@ async function main(argv = process.argv.slice(2)) {
     }
 
     if (command === "verify") {
-      if (args.length < 1 || args.length > 2) {
-        console.error("Использование: node tools/pilot-evidence-manifest.js verify <manifest.json> [trusted-manifest-sha256]");
+      if (args.length !== 2) {
+        console.error("Использование: node tools/pilot-evidence-manifest.js verify <manifest.json> <trusted-manifest-sha256>");
         return 2;
       }
-      const result = await verifyManifest(root, args[0], args[1] || null);
+      const result = await verifyManifest(root, args[0], args[1]);
       for (const item of result.results) {
         console.log((item.ok ? "OK  " : "FAIL") + " " + item.path);
       }
