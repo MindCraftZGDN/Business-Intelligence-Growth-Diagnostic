@@ -32,7 +32,7 @@
 - Добавлен A/B-компаратор независимых opportunity assessments на базе существующего `BigoCore.scoreOpportunity`.
 - Сравниваются пять баллов 1–5, Evidence grade A/B/C/D, source IDs, risk gate, формулировки и границы возможностей.
 - Каждый оценщик получает собственный score/rank; risk gate не пройден/критический — score соответствующей стороны не рассчитывается.
-- Добавлены описательные показатели exact/within-one/two-or-more agreement и mean absolute difference без статистических коэффициентов для малой выборки.
+- Добавлены описательные показатели exact/within-one/two-or-more agreement, MAE каждого критерия, итогового score и модельного ранга без статистических коэффициентов для малой выборки.
 - Добавлены unit/CLI и XSS/Markdown regression тесты.
 
 ## 0.2.0-alpha — защита отчёта сравнения диагностов
