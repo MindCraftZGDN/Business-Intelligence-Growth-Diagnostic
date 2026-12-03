@@ -58,6 +58,7 @@ BI&GO не является готовым программным продукт
 - [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
 - [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
+- [Совместимость и доступность Workbench](docs/21-browser-accessibility-and-recovery.md)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
@@ -118,12 +119,15 @@ BI&GO помогает структурировать управленчески
 
 ### Браузерные end-to-end проверки
 
-Отдельная задача GitHub Actions запускает Workbench в Chromium и проверяет:
+Отдельные задачи GitHub Actions запускают Workbench в Chromium, Firefox и WebKit; в каждом движке проверяются:
 - различие пустых финансовых полей и явно введённого нуля;
 - корректность JSON-экспорта схемы v4;
 - сохранение состояния после перезагрузки;
 - миграцию резервной копии v3;
 - отказ от некорректного импорта без потери текущих данных;
-- восстановление исходного текста повреждённого локального хранилища.
+- восстановление исходного текста повреждённого локального хранилища;
+- клавиатурную навигацию по вкладкам;
+- автоматический аудит WCAG 2.2 AA через axe-core;
+- полный цикл экспорта и последующего импорта JSON-резервной копии.
 
-Локальный запуск на Node.js 24: установите Playwright командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2`, затем Chromium командой `npx playwright install chromium` и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
+Локальный запуск на Node.js 24: установите инструменты командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1`, затем нужный движок командой `npx playwright install chromium` (или `firefox`, `webkit`) и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
