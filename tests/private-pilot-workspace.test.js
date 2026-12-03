@@ -9,7 +9,7 @@ const {
   resolveNewWorkspace,
   createWorkspace
 } = require("../tools/init-private-pilot-workspace.js");
-const { parseCsv } = require("../tools/compare-pilot-assessments.js");
+const { parseCsv, AREA_LABELS } = require("../tools/compare-pilot-assessments.js");
 
 const ROOT = path.join(__dirname, "..");
 
@@ -50,7 +50,11 @@ test("creates a private workspace outside the public repository from blank templ
     assert.equal(diagnostic.length, 9);
     assert.equal(diagnostic[0].area_id, "D01");
     assert.equal(diagnostic[8].area_id, "D09");
+    assert.deepEqual(diagnostic.map(row => row.area), Object.values(AREA_LABELS));
     assert.ok(diagnostic.every(row => row.maturity_score === "" && row.source_ids === ""));
+    assert.ok(diagnostic.every(row => Object.entries(row).every(([key, value]) =>
+      key === "area_id" || key === "area" || value === ""
+    )));
 
     const ownerLog = fs.readFileSync(path.join(destination, "admin/owner-decision-log.csv"), "utf8");
     assert.equal(ownerLog.trim(), "opportunity_id,owner_priority,decision,scenario_owner,decision_date,decision_reason,conditions,next_review");
