@@ -2,6 +2,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const path = require("node:path");
 const crypto = require("node:crypto");
 const {
   parseCsv
@@ -268,10 +269,10 @@ async function validateAssessmentRun(options) {
     protectedFiles = new Set(
       [custodyPath, instructionsPath, evidenceManifestPath]
         .filter(value => typeof value === "string" && value.trim())
-        .map(value => safeResolve(root, value).normalize("NFC").toLowerCase())
+        .map(value => path.resolve(root, value).normalize("NFC").toLowerCase())
     );
     for (const row of custodyRows) {
-      const assessmentPath = safeResolve(root, row.assessment_file).normalize("NFC").toLowerCase();
+      const assessmentPath = path.resolve(root, row.assessment_file).normalize("NFC").toLowerCase();
       if (protectedFiles.has(assessmentPath)) {
         errors.push("Файл формы не может совпадать с custody register, инструкцией или evidence manifest.");
       }
