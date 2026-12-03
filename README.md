@@ -114,6 +114,12 @@ BI&GO помогает структурировать управленчески
 - Иллюстративные расчёты не являются прогнозами конкретного бизнеса.
 - Публичный репозиторий не должен содержать персональные данные, резюме, результаты личностных тестов, пароли, токены, коммерческие тайны и клиентские выгрузки.
 
+## Реальный двойной пилот
+
+- [Процедура custody и проверка независимости двух оценщиков](docs/25-independent-assessment-custody.md)
+- [Валидатор custody register](tools/validate-independent-assessment-run.js)
+- [Шаблон custody register](pilots/templates/independent-assessment-custody-template.csv)
+
 ## Проверки разработки
 
 Расчётное ядро, синтаксис Workbench и гигиена репозитория проверяются через Node.js test runner: `node --test tests/*.test.js`. GitHub Actions запускает тот же набор на Node.js 22 и 24.
