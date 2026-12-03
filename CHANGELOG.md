@@ -27,6 +27,14 @@
 - Добавлены unit/CLI тесты создания, проверки, tamper detection и запретных путей.
 - Обновлены контрольные ворота реального пилота и протокол заморозки данных.
 
+## 0.2.0-alpha — двойная калибровка приоритизации
+
+- Добавлен A/B-компаратор независимых opportunity assessments на базе существующего `BigoCore.scoreOpportunity`.
+- Сравниваются пять баллов 1–5, Evidence grade A/B/C/D, source IDs, risk gate, формулировки и границы возможностей.
+- Каждый оценщик получает собственный score/rank; risk gate не пройден/критический — score соответствующей стороны не рассчитывается.
+- Добавлены описательные показатели exact/within-one/two-or-more agreement и mean absolute difference без статистических коэффициентов для малой выборки.
+- Добавлены unit/CLI и XSS/Markdown regression тесты.
+
 ## 0.2.0-alpha — защита отчёта сравнения диагностов
 
 - Исправлено экранирование CSV-полей в `compare-pilot-assessments.js`: HTML-теги, Markdown-ссылки, inline-разметка и table separator выводятся как безопасный текст.
