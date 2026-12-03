@@ -1,0 +1,12 @@
+{
+  "name": "bigo-workbench-quality",
+  "version": "0.2.0-alpha",
+  "private": true,
+  "description": "Browser end-to-end tests for the BI&GO Workbench prototype",
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

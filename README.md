@@ -52,11 +52,15 @@ BI&GO не является готовым программным продукт
 - [Отраслевые операционные модули](docs/18-operational-data-modules.md)
 - [Рабочая книга Excel 0.2.0-alpha](docs/19-excel-workbook.md)
 - [Импорт JSON и полнота финансовых данных Workbench](docs/20-json-import-and-finance-readiness.md)
+- [Браузерное E2E-тестирование](docs/21-browser-e2e-testing.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип
 - [Расчётное ядро](tools/bigo-core.js)
 - [Регрессионные тесты расчётного ядра](tests/core.test.js)
 - [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
+- [Браузерные E2E-сценарии](tests/e2e/workbench.spec.js)
+- [Конфигурация Playwright](playwright.config.js)
+- [Зависимости и команды npm](package.json)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
@@ -101,7 +105,7 @@ BI&GO помогает структурировать управленчески
 
 ## Проверки разработки
 
-Расчётное ядро, синтаксис Workbench и гигиена репозитория проверяются через Node.js test runner: `node --test tests/*.test.js`. GitHub Actions запускает тот же набор на Node.js 22 и 24.
+Расчётное ядро, синтаксис Workbench и гигиена репозитория проверяются через Node.js test runner: `node --test tests/*.test.js`. GitHub Actions запускает unit-проверки на Node.js 22 и 24, а отдельный job проверяет реальные браузерные сценарии Workbench в Chromium.
 
 ## Как развивать проект
 
