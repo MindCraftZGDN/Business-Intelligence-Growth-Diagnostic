@@ -40,3 +40,24 @@ test("Workbench element references resolve to existing HTML ids", () => {
   const duplicates = idList.filter((id, index) => idList.indexOf(id) !== index);
   assert.deepEqual([...new Set(duplicates)], []);
 });
+
+
+test("Workbench tabs expose an accessible ARIA tablist and panel relationship", () => {
+  const htmlPath = path.join(__dirname, "..", "tools", "bi-go-workbench.html");
+  const html = fs.readFileSync(htmlPath, "utf8");
+
+  assert.match(html, /class="tabs" role="tablist"[^>]*aria-label="Разделы Workbench"/);
+  const tabs = [...html.matchAll(/<button class="tab[^"]*" id="tab-([^"]+)"[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*aria-selected="(true|false)"[^>]*tabindex="(-?1|0)" data-tab="([^"]+)"/g)];
+  assert.equal(tabs.length, 6, "Все шесть разделов должны быть доступны как вкладки.");
+
+  for (const [, tabId, panelId, , , dataTab] of tabs) {
+    assert.equal(tabId, dataTab);
+    const panel = new RegExp('<section class="panel(?: active)?" id="' + panelId + '" role="tabpanel" aria-labelledby="tab-' + tabId + '" tabindex="0">');
+    assert.match(html, panel);
+  }
+
+  assert.match(html, /event\.key==="ArrowRight"/);
+  assert.match(html, /event\.key==="ArrowLeft"/);
+  assert.match(html, /event\.key==="Home"/);
+  assert.match(html, /event\.key==="End"/);
+});
