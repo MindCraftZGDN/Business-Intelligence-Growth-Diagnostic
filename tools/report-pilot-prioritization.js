@@ -174,8 +174,13 @@ function evaluatePrioritization(candidates, decisions, evidenceRows) {
 
 function md(value) {
   return String(value === undefined || value === null || value === "" ? "—" : value)
+    .replace(/\r?\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
-    .replace(/\r?\n/g, " ");
+    .replace(/([\x60*_{}\[\]()!#])/g, "\\$1");
 }
 
 function renderMarkdown(report, options = {}) {
@@ -187,7 +192,7 @@ function renderMarkdown(report, options = {}) {
     ? "> Синтетический учебный сценарий. Решение «собственника» смоделировано и не является реальным управленческим решением."
     : "> Отчёт сформирован по переданным CSV. Score является вспомогательной оценкой и не заменяет проверку владельцем бизнеса.";
   const lines = [
-    "# " + title,
+    "# " + md(title),
     "",
     headerNote,
     "",
