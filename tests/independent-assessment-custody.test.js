@@ -210,6 +210,18 @@ test("rejects unreviewed conflicts, prior involvement and broken blinding", asyn
   }
 });
 
+test("rejects impossible UTC calendar dates", async () => {
+  const f = await fixture();
+  try {
+    f.rows[0].submitted_at_utc = "2026-02-31T10:00:00.000Z";
+    const result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("submitted_at_utc должен быть точным ISO UTC timestamp")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test("rejects invalid chronology and mismatched round metadata", async () => {
   const f = await fixture();
   try {
