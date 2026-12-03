@@ -185,15 +185,15 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "Веса взяты из текущего BI&GO Workbench без изменений. Score — только screening, не автоматическое решение.",
     "",
-    "| Место | ID | Возможность | I | E | S | F | U | Score | Риск-шлюз |",
-    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|"
+    "| Место | ID | Возможность | I | E score | S | F | U | Score | Evidence A/B/C/D | Источники | Риск-шлюз |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---|---|"
   ];
 
   for (const row of report.ranked) {
     lines.push("| " + [
       row.model_rank, row.opportunity_id, row.title,
       row.impact, row.evidence, row.strategicFit, row.feasibility, row.urgency,
-      row.score.toFixed(2), row.riskGate
+      row.score.toFixed(2), row.evidence_grade, row.source_ids, row.riskGate
     ].map(md).join(" | ") + " |");
   }
 
@@ -201,13 +201,13 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "## Кандидаты, не допущенные к ранжированию",
     "",
-    "| ID | Возможность | Статус | Риск-шлюз | Следующая проверка |",
-    "|---|---|---|---|---|"
+    "| ID | Возможность | Статус | Риск-шлюз | Основание проверки | Следующая проверка |",
+    "|---|---|---|---|---|---|"
   );
 
   for (const row of report.candidates.filter(item => item.score === null)) {
     lines.push("| " + [
-      row.opportunity_id, row.title, row.status, row.riskGate, row.next_test
+      row.opportunity_id, row.title, row.status, row.riskGate, row.risk_review, row.next_test
     ].map(md).join(" | ") + " |");
   }
 
@@ -215,8 +215,8 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "## Синтетический журнал решений",
     "",
-    "| ID | Место по score | Решение | Причина | Следующий review |",
-    "|---|---:|---|---|---|"
+    "| ID | Место по score | Решение | Роль, принявшая решение | Дата | Причина | Следующий review |",
+    "|---|---:|---|---|---|---|---|"
   );
 
   for (const row of report.candidates) {
@@ -225,6 +225,8 @@ function renderMarkdown(report, title = "Синтетическая приори
       row.opportunity_id,
       row.model_rank === null ? "—" : row.model_rank,
       decision.decision,
+      decision.scenario_owner,
+      decision.decision_date,
       decision.decision_reason,
       decision.next_review
     ].map(md).join(" | ") + " |");
