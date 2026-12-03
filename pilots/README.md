@@ -62,6 +62,24 @@ node tools/compare-pilot-prioritization.js \
 
 Отчёт показывает точное совпадение мест, среднюю абсолютную разницу итоговых score и рангов, разницу по пяти критериям, risk gate, источникам и границам возможности. Это не статистическая валидация весов и не заменяет фасилитацию. Не рассчитывать kappa/alpha/ICC на малой серии.
 
+## Независимое оценивание и custody register
+
+Перед сравнением двух форм используйте:
+- [шаблон custody register](templates/independent-assessment-custody-template.csv);
+- [инструкцию оценщику](templates/independent-assessor-instructions.md);
+- [валидатор независимого оценивания](../tools/validate-independent-assessment-run.js).
+
+Команда из приватной рабочей папки:
+```bash
+node tools/validate-independent-assessment-run.js \
+  assessment-custody.csv \
+  assessor-instructions.md \
+  pack/evidence-manifest.json \
+  "$TRUSTED_MANIFEST_SHA256"
+```
+
+Только после статуса pass запускайте compare-pilot-assessments.js. Валидатор проверяет записи, одинаковый pack/instruction hash, отдельные файлы форм и их SHA-256, review conflicts/prior involvement, timestamps и декларации о blinding. Он не доказывает фактическую независимость людей; это контролирует координатор.
+
 ## Пакет реального пилота
 
 Для реальной компании используйте:
