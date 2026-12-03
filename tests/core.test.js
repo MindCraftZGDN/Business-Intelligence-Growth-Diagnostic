@@ -183,6 +183,133 @@ test("legacy diagnostic migration avoids averaging merged areas", () => {
   assert.equal(migrated[8].score, "");
 });
 
+test("finance presence flags preserve an explicitly entered zero", () => {
+  const raw = { acquisitionCosts: 0, newCustomers: 0, periodMonths: 1 };
+  const flags = core.normalizeFinancePresence(raw, {
+    acquisitionCosts: true,
+    newCustomers: false
+  });
+  assert.equal(flags.acquisitionCosts, true);
+  assert.equal(flags.newCustomers, false);
+  assert.equal(flags.leads, false);
+  assert.equal(flags.periodMonths, true);
+});
+
+test("legacy finance presence is inferred conservatively", () => {
+  const flags = core.normalizeFinancePresence({
+    leads: 0,
+    conversionPct: 12,
+    marketingSpend: 900,
+    period: 1
+  }, {});
+  assert.equal(flags.leads, false);
+  assert.equal(flags.conversionPct, true);
+  assert.equal(flags.acquisitionCosts, true);
+  assert.equal(flags.periodMonths, true);
+});
+
+test("schema v4 JSON backup passes strict import validation", () => {
+  const financeProvided = Object.fromEntries(core.FINANCE_INPUT_KEYS.map(key => [key, false]));
+  financeProvided.leads = true;
+  financeProvided.conversionPct = true;
+  financeProvided.averageOrderValue = true;
+  const payload = {
+    schemaVersion: 4,
+    data: {
+      schemaVersion: 4,
+      diagnostic: Array.from({ length: 9 }, () => ({
+        score: "",
+        applicability: "Применима",
+        evidence: "D — неизвестно",
+        note: "",
+        source: ""
+      })),
+      finance: { ...core.DEFAULT_FINANCE, leads: 0, conversionPct: 0, averageOrderValue: 0 },
+      financeProvided,
+      priorities: [],
+      initiatives: [],
+      decisions: []
+    }
+  };
+  const result = core.validateImportPayload(payload);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.schemaVersion, 4);
+  assert.equal(result.counts.diagnostic, 9);
+});
+
+test("schema v3 backup remains importable and reports migration ambiguity", () => {
+  const payload = {
+    schemaVersion: 3,
+    data: {
+      schemaVersion: 3,
+      diagnostic: Array.from({ length: 9 }, () => ({})),
+      finance: { ...core.DEFAULT_FINANCE, periodMonths: 1 },
+      priorities: [],
+      initiatives: []
+    }
+  };
+  const result = core.validateImportPayload(payload);
+  assert.equal(result.valid, true);
+  assert.ok(result.warnings.some(message => message.includes("старых финансовых нулей")));
+  assert.ok(result.warnings.some(message => message.includes("журнал решений")));
+});
+
+test("import validation rejects unsafe structures and invalid numeric fields", () => {
+  const payload = {
+    schemaVersion: 4,
+    data: {
+      schemaVersion: 4,
+      diagnostic: Array.from({ length: 9 }, () => ({})),
+      finance: { ...core.DEFAULT_FINANCE, leads: { unexpected: true } },
+      financeProvided: Object.fromEntries(core.FINANCE_INPUT_KEYS.map(key => [key, false])),
+      priorities: [{ id: "same" }, { id: "same", riskGate: "maybe" }],
+      initiatives: [],
+      decisions: []
+    }
+  };
+  const result = core.validateImportPayload(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(message => message.includes("finance.leads")));
+  assert.ok(result.errors.some(message => message.includes("повторяется идентификатор")));
+  assert.ok(result.errors.some(message => message.includes("riskGate")));
+});
+
+test("import validation rejects future and inconsistent schema versions", () => {
+  const baseData = {
+    diagnostic: Array.from({ length: 9 }, () => ({})),
+    finance: { ...core.DEFAULT_FINANCE },
+    financeProvided: Object.fromEntries(core.FINANCE_INPUT_KEYS.map(key => [key, false])),
+    priorities: [],
+    initiatives: [],
+    decisions: []
+  };
+  const future = core.validateImportPayload({ schemaVersion: 5, data: baseData });
+  assert.equal(future.valid, false);
+  assert.ok(future.errors.some(message => message.includes("более новой версией")));
+  const mismatch = core.validateImportPayload({ schemaVersion: 4, data: { ...baseData, schemaVersion: 3 } });
+  assert.equal(mismatch.valid, false);
+  assert.ok(mismatch.errors.some(message => message.includes("не совпадают")));
+});
+
+test("import validation rejects non-object collection records", () => {
+  const payload = {
+    schemaVersion: 4,
+    data: {
+      schemaVersion: 4,
+      diagnostic: Array.from({ length: 9 }, () => ({})),
+      finance: { ...core.DEFAULT_FINANCE },
+      financeProvided: Object.fromEntries(core.FINANCE_INPUT_KEYS.map(key => [key, false])),
+      priorities: [null],
+      initiatives: [],
+      decisions: []
+    }
+  };
+  const result = core.validateImportPayload(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(message => message.includes("priorities[0]")));
+});
+
 test("invalid legacy score values are not migrated as a maturity rating", () => {
   const legacy = Array.from({ length: 8 }, () => ({
     score: null,
