@@ -211,7 +211,8 @@ async function validateAssessmentRun(options) {
     custodyPath,
     instructionsPath,
     evidenceManifestPath,
-    trustedManifestSha256
+    trustedManifestSha256,
+    evidenceRegisterPath
   } = options || {};
 
   if (!Buffer.isBuffer(custodyRawContent) && typeof custodyRawContent !== "string") {
@@ -268,7 +269,7 @@ async function validateAssessmentRun(options) {
   let protectedFiles;
   try {
     protectedFiles = new Set(
-      [custodyPath, instructionsPath, evidenceManifestPath]
+      [custodyPath, instructionsPath, evidenceManifestPath, evidenceRegisterPath]
         .filter(value => typeof value === "string" && value.trim())
         .map(value => path.resolve(root, ...normalizeRelativePath(value)).normalize("NFC").toLowerCase())
     );
@@ -299,6 +300,29 @@ async function validateAssessmentRun(options) {
     }
   } catch (error) {
     errors.push("Не удалось проверить evidence manifest: " + error.message);
+  }
+
+  let normalizedEvidenceRegisterPath = null;
+  try {
+    if (typeof evidenceRegisterPath !== "string" || !evidenceRegisterPath.trim()) {
+      throw new Error("Путь к evidence register обязателен.");
+    }
+    safeResolve(root, evidenceRegisterPath);
+    normalizedEvidenceRegisterPath = normalizeRelativePath(evidenceRegisterPath)
+      .join("/").normalize("NFC").toLowerCase();
+    const manifestListsRegister = (manifestResult?.results || []).some(item => {
+      try {
+        return normalizeRelativePath(item.path).join("/").normalize("NFC").toLowerCase() ===
+          normalizedEvidenceRegisterPath;
+      } catch {
+        return false;
+      }
+    });
+    if (!manifestListsRegister) {
+      errors.push("Evidence register не включён в доверенный frozen evidence manifest.");
+    }
+  } catch (error) {
+    errors.push("Не удалось проверить путь evidence register: " + error.message);
   }
 
   let instructionsHash = null;
@@ -359,17 +383,18 @@ async function validateAssessmentRun(options) {
     assessors,
     custodyRegisterSha256,
     evidenceManifestSha256: manifestResult ? manifestResult.manifestSha256 : null,
-    instructionsSha256: instructionsHash
+    instructionsSha256: instructionsHash,
+    evidenceRegisterPath: normalizedEvidenceRegisterPath
   };
 }
 
 async function main(argv = process.argv.slice(2)) {
-  if (argv.length !== 5) {
-    console.error("Использование: node tools/validate-independent-assessment-run.js <custody.csv> <instructions.md> <evidence-manifest.json> <trusted-manifest-sha256> <trusted-custody-sha256>");
+  if (argv.length !== 6) {
+    console.error("Использование: node tools/validate-independent-assessment-run.js <custody.csv> <instructions.md> <evidence-manifest.json> <trusted-manifest-sha256> <trusted-custody-sha256> <evidence-register.csv>");
     return 2;
   }
 
-  const [custodyPath, instructionsPath, evidenceManifestPath, trustedManifestSha256, trustedCustodySha256] = argv;
+  const [custodyPath, instructionsPath, evidenceManifestPath, trustedManifestSha256, trustedCustodySha256, evidenceRegisterPath] = argv;
   const root = process.cwd();
   try {
     const custodyFile = safeResolve(root, custodyPath);
@@ -381,7 +406,8 @@ async function main(argv = process.argv.slice(2)) {
       custodyPath,
       instructionsPath,
       evidenceManifestPath,
-      trustedManifestSha256
+      trustedManifestSha256,
+      evidenceRegisterPath
     });
 
     for (const assessor of result.assessors) {
@@ -396,6 +422,9 @@ async function main(argv = process.argv.slice(2)) {
     }
     if (result.instructionsSha256) {
       console.log("Instructions SHA-256: " + result.instructionsSha256);
+    }
+    if (result.evidenceRegisterPath) {
+      console.log("Verified evidence register: " + result.evidenceRegisterPath);
     }
     for (const error of result.errors) console.error(error);
     if (!result.ok) {
