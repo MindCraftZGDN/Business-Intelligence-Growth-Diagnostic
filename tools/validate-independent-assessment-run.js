@@ -9,6 +9,7 @@ const {
 } = require("./compare-pilot-assessments.js");
 const {
   safeResolve,
+  normalizeRelativePath,
   hashFile,
   readStableFile,
   verifyManifest
@@ -269,10 +270,10 @@ async function validateAssessmentRun(options) {
     protectedFiles = new Set(
       [custodyPath, instructionsPath, evidenceManifestPath]
         .filter(value => typeof value === "string" && value.trim())
-        .map(value => path.resolve(root, value).normalize("NFC").toLowerCase())
+        .map(value => path.resolve(root, ...normalizeRelativePath(value)).normalize("NFC").toLowerCase())
     );
     for (const row of custodyRows) {
-      const assessmentPath = path.resolve(root, row.assessment_file).normalize("NFC").toLowerCase();
+      const assessmentPath = path.resolve(root, ...normalizeRelativePath(row.assessment_file)).normalize("NFC").toLowerCase();
       if (protectedFiles.has(assessmentPath)) {
         errors.push("Файл формы не может совпадать с custody register, инструкцией или evidence manifest.");
       }
