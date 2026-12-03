@@ -65,7 +65,7 @@ node tools/pilot-evidence-manifest.js create pack/evidence-manifest.json pack/E0
 **PowerShell**
 ```powershell
 $trustedManifestHash = "ВСТАВЬТЕ_64_HEX_HASH_ОТ_КООРДИНАТОРА"
-node .\\tools\\pilot-evidence-manifest.js verify .\\pack\\evidence-manifest.json $trustedManifestHash
+node .\tools\pilot-evidence-manifest.js verify .\pack\evidence-manifest.json $trustedManifestHash
 ```
 
 **Linux/macOS**
