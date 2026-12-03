@@ -128,3 +128,8 @@ node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUST
 
 
 В Gate 3 валидатор также требует указать evidence register; он проверяет, что именно этот реестр входит в тот же frozen manifest, который подтвердили оба оценщика. Это защищает от передачи компаратору посторонней версии реестра источников.
+
+
+## Единый запуск проверенного A/B сравнения
+
+Для реального пилота используйте [оркестратор](../tools/run-frozen-assessment-comparison.js), который одной командой проверяет custody register, manifest, evidence register и обе формы, а затем запускает нужный компаратор. Режимы `diagnostic` и `prioritization` описаны в [процедуре custody](../docs/25-independent-assessment-custody.md). Это безопаснее, чем вручную запускать валидатор и затем отдельно вводить три CSV-пути для компаратора.
