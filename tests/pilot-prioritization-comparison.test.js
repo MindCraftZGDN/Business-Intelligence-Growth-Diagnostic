@@ -42,6 +42,12 @@ test("two identical independent forms reproduce the same current Workbench ranki
     urgency: 0.10
   });
   assert.equal(report.opportunity_count, 6);
+  assert.equal(report.assessor_a_scored_count, 3);
+  assert.equal(report.assessor_b_scored_count, 3);
+  assert.equal(report.assessor_a_risk_not_assessed_count, 2);
+  assert.equal(report.assessor_b_risk_not_assessed_count, 2);
+  assert.equal(report.assessor_a_critical_block_count, 1);
+  assert.equal(report.assessor_b_critical_block_count, 1);
   assert.equal(report.both_ranked_count, 3);
   assert.equal(report.rank_exact_agreement, 3);
   assert.equal(report.score_mean_absolute_difference, 0);
@@ -98,6 +104,10 @@ test("critical risk disagreement blocks one assessor's score rather than hiding 
   const op101 = report.candidates.find(row => row.opportunity_id === "OP-101");
 
   assert.equal(report.risk_gate_agreement, 5);
+  assert.equal(report.assessor_a_scored_count, 3);
+  assert.equal(report.assessor_b_scored_count, 2);
+  assert.equal(report.assessor_a_critical_block_count, 1);
+  assert.equal(report.assessor_b_critical_block_count, 2);
   assert.equal(report.both_ranked_count, 2);
   assert.equal(op101.score_a, 3.20);
   assert.equal(op101.score_b, null);
