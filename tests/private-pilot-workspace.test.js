@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const {
   TEMPLATE_FILES,
   DIRECTORY_PATHS,
@@ -80,6 +81,16 @@ test("creates a private workspace outside the public repository from blank templ
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }
+});
+
+test("CLI exposes a complete usage example and returns code 2 without arguments", () => {
+  const script = path.join(ROOT, "tools", "init-private-pilot-workspace.js");
+  const result = spawnSync(process.execPath, [script], {
+    cwd: ROOT,
+    encoding: "utf8"
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /<absolute-new-directory-with-existing-parent-outside-repository>/);
 });
 
 test("rejects a relative destination", () => {
