@@ -97,7 +97,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
           <div class="field"><label for="f-aov">Средний чек</label><input id="f-aov" type="number" min="0" step=".01"></div>
           <div class="field"><label for="f-variable">Переменные затраты на заказ</label><input id="f-variable" type="number" min="0" step=".01"></div>
           <div class="field"><label for="f-fixed">Постоянные расходы за период без маркетинга</label><input id="f-fixed" type="number" min="0" step=".01"></div>
-          <div class="field"><label for="f-marketing">Маркетинговые расходы за период</label><input id="f-marketing" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-acquisition-costs">Атрибутированные расходы на привлечение за период</label><input id="f-acquisition-costs" type="number" min="0" step=".01"></div>
           <div class="field"><label for="f-new-customers">Новые привлечённые клиенты</label><input id="f-new-customers" type="number" min="0" step="1"></div>
           <div class="field"><label for="f-investment">Разовые инвестиции в инициативу</label><input id="f-investment" type="number" min="0" step=".01"></div>
           <div class="field"><label for="f-extra-fixed">Дополнительные регулярные расходы за период</label><input id="f-extra-fixed" type="number" min="0" step=".01"></div>
@@ -185,6 +185,7 @@ const defaults={
  finance:{...Core.DEFAULT_FINANCE,currency:"USD"},
  priorities:[],initiatives:[],decisions:[]
 };
+let loadWarning="";
 let state=loadState();
 function clone(x){return JSON.parse(JSON.stringify(x));}
 function isObject(x){return !!x&&typeof x==="object"&&!Array.isArray(x);}
@@ -196,24 +197,7 @@ function money(v,currency){if(v===null||v===undefined||!Number.isFinite(Number(v
 function normalizeState(raw){
  const x=isObject(raw)?raw:{};
  const old=Array.isArray(x.diagnostic)?x.diagnostic:[];
- const diagnostic=Core.DIAGNOSTIC_AREAS.map((area,i)=>{
-   let d=old[i]||{};
-   if(old.length===8){
-     const oldToNew=[0,3,4,4,5,6,7,7];
-     const matches=old.map((v,j)=>({v,j})).filter(z=>oldToNew[z.j]===i);
-     d=matches.length?matches.map(z=>z.v).reduce((a,b)=>({
-       score:a.score||b.score||"",
-       applicability:"Применима",
-       evidence:(a.evidence&&a.evidence!=="D — неизвестно")?a.evidence:(b.evidence||"D — неизвестно"),
-       note:[a.note,b.note].filter(Boolean).join("\n"),
-       source:[a.source,b.source].filter(Boolean).join("\n")
-     }),{}):{};
-   }
-   return {score:d.score===""?"":(Number.isFinite(Number(d.score))?String(Math.min(5,Math.max(1,Number(d.score)))):""),
-     applicability:d.applicability==="Не применима"?"Не применима":"Применима",
-     evidence:["A — подтверждено","B — хорошо подтверждено","C — гипотеза","D — неизвестно"].includes(d.evidence)?d.evidence:"D — неизвестно",
-     note:String(d.note||""),source:String(d.source||"")};
- });
+ const diagnostic=Core.normalizeDiagnosticRows(old);
  const f=isObject(x.finance)?x.finance:{};
  const pick=(current,legacy,key)=>current!==undefined?current:(legacy!==undefined?legacy:Core.DEFAULT_FINANCE[key]);
  const finance={
@@ -222,7 +206,7 @@ function normalizeState(raw){
    averageOrderValue:number(pick(f.averageOrderValue,f.aov,"averageOrderValue")),
    variableCostPerOrder:number(pick(f.variableCostPerOrder,f.variable,"variableCostPerOrder")),
    fixedCostsExMarketing:number(pick(f.fixedCostsExMarketing,f.fixed,"fixedCostsExMarketing")),
-   marketingSpend:number(pick(f.marketingSpend,f.marketing,"marketingSpend")),
+   acquisitionCosts:number(pick(f.acquisitionCosts,f.marketingSpend!==undefined?f.marketingSpend:f.marketing,"acquisitionCosts")),
    newCustomers:number(pick(f.newCustomers,undefined,"newCustomers")),
    investment:number(pick(f.investment,undefined,"investment")),
    additionalFixedPerPeriod:number(pick(f.additionalFixedPerPeriod,f.extraFixed,"additionalFixedPerPeriod")),
@@ -242,7 +226,7 @@ function normalizeState(raw){
  const initiatives=Array.isArray(x.initiatives)?x.initiatives.filter(isObject).map(i=>({
    id:String(i.id||makeId()),name:String(i.name||""),owner:String(i.owner||""),benefitOwner:String(i.benefitOwner||""),
    goal:String(i.goal||""),metric:String(i.metric||""),baseline:String(i.baseline||""),target:String(i.target||""),
-   actual:String(i.actual||""),due:String(i.due||""),budget:number(i.budget),status:String(i.status||"Запланировано"),
+   actual:i.actual==null?"":String(i.actual),actualSource:String(i.actualSource||""),actualDate:String(i.actualDate||""),due:String(i.due||""),budget:number(i.budget),status:String(i.status||"Запланировано"),
    benefitStatus:String(i.benefitStatus||"Planned")
  })): [];
  const decisions=Array.isArray(x.decisions)?x.decisions.filter(isObject).map(d=>({
@@ -255,10 +239,20 @@ function normalizeState(raw){
 function loadState(){
  try{
   const current=localStorage.getItem(STORAGE_KEY);
-  if(current)return normalizeState(JSON.parse(current));
+  if(current){
+   const parsed=JSON.parse(current);
+   if(parsed && parsed.schemaVersion>2)throw new Error("Локальная запись создана более новой версией Workbench.");
+   return normalizeState(parsed);
+  }
   const legacy=localStorage.getItem(LEGACY_KEY);
   if(legacy)return normalizeState(JSON.parse(legacy));
- }catch(e){}
+ }catch(e){
+  try{
+   const raw=localStorage.getItem(STORAGE_KEY)||localStorage.getItem(LEGACY_KEY)||"";
+   if(raw)localStorage.setItem("bigo_workbench_recovery_backup",raw);
+  }catch(backupError){}
+  loadWarning="Обнаружена повреждённая или несовместимая локальная запись. Копия сохранена в localStorage под ключом bigo_workbench_recovery_backup. Начат пустой профиль; экспортируйте его только после проверки резервной копии.";
+ }
  return normalizeState(defaults);
 }
 function save(){
@@ -288,7 +282,7 @@ function renderDiagnostic(){
 
 const financeFields={
  leads:"f-leads",conversionPct:"f-conv",averageOrderValue:"f-aov",variableCostPerOrder:"f-variable",
- fixedCostsExMarketing:"f-fixed",marketingSpend:"f-marketing",newCustomers:"f-new-customers",
+ fixedCostsExMarketing:"f-fixed",acquisitionCosts:"f-acquisition-costs",newCustomers:"f-new-customers",
  investment:"f-investment",additionalFixedPerPeriod:"f-extra-fixed",additionalOrders:"f-extra-orders",periodMonths:"f-period"
 };
 function readFinance(){
@@ -363,12 +357,14 @@ el("add-priority").addEventListener("click",()=>{
 
 function renderInitiatives(){
  if(!state.initiatives.length){el("initiative-table").innerHTML='<div class="empty">Реестр пуст. Для новой инициативы укажите владельца реализации, владельца выгоды, baseline и target.</div>';return;}
- el("initiative-table").innerHTML='<table><thead><tr><th>Инициатива</th><th>Ответственность</th><th>Метрика</th><th>Baseline → Target → Actual</th><th>Срок / бюджет</th><th>Статус внедрения</th><th>Статус выгоды</th><th></th></tr></thead><tbody>'+state.initiatives.map(i=>
- '<tr><td><strong>'+esc(i.name)+'</strong><div class="muted">'+esc(i.goal)+'</div></td><td>Реализация: '+esc(i.owner)+'<div class="muted">Выгода: '+esc(i.benefitOwner)+'</div></td><td>'+esc(i.metric)+'</td><td>'+esc(i.baseline)+' → '+esc(i.target)+' → <input aria-label="Фактическое значение для '+esc(i.name)+'" data-actual="'+esc(i.id)+'" value="'+esc(i.actual)+'" placeholder="Факт" style="min-width:90px;width:100px"></td><td>'+esc(i.due||"—")+'<div class="muted">'+money(i.budget,state.finance.currency)+'</div></td><td><select data-status="'+esc(i.id)+'">'+["Запланировано","В работе","Под риском","Заблокировано","Завершено","Остановлено"].map(s=>'<option '+(i.status===s?"selected":"")+'>'+s+'</option>').join("")+'</select></td><td><select data-benefit="'+esc(i.id)+'">'+["Planned","Baseline set","In delivery","Measuring","Realized","Sustained","At risk","Disproven","Retired"].map(s=>'<option '+(i.benefitStatus===s?"selected":"")+'>'+s+'</option>').join("")+'</select></td><td><button class="small danger" data-delete-initiative="'+esc(i.id)+'">Удалить</button></td></tr>'
+ el("initiative-table").innerHTML='<table><thead><tr><th>Инициатива</th><th>Ответственность</th><th>Метрика</th><th>Baseline</th><th>Target</th><th>Actual / источник / дата</th><th>Срок / бюджет</th><th>Статус внедрения</th><th>Статус выгоды</th><th></th></tr></thead><tbody>'+state.initiatives.map(i=>
+ '<tr><td><strong>'+esc(i.name)+'</strong><div class="muted">'+esc(i.goal)+'</div></td><td>Реализация: '+esc(i.owner)+'<div class="muted">Выгода: '+esc(i.benefitOwner)+'</div></td><td>'+esc(i.metric)+'</td><td>'+esc(i.baseline)+'</td><td>'+esc(i.target)+'</td><td><input aria-label="Фактическое значение для '+esc(i.name)+'" data-actual="'+esc(i.id)+'" value="'+esc(i.actual)+'" placeholder="Факт" style="min-width:90px;width:100px"><input aria-label="Источник фактического значения для '+esc(i.name)+'" data-actual-source="'+esc(i.id)+'" value="'+esc(i.actualSource)+'" placeholder="Источник" style="min-width:120px;width:150px"><input type="date" aria-label="Дата измерения для '+esc(i.name)+'" data-actual-date="'+esc(i.id)+'" value="'+esc(i.actualDate)+'" style="min-width:130px;width:150px"></td><td>'+esc(i.due||"—")+'<div class="muted">'+money(i.budget,state.finance.currency)+'</div></td><td><select data-status="'+esc(i.id)+'">'+["Запланировано","В работе","Под риском","Заблокировано","Завершено","Остановлено"].map(s=>'<option '+(i.status===s?"selected":"")+'>'+s+'</option>').join("")+'</select></td><td><select data-benefit="'+esc(i.id)+'">'+["Planned","Baseline set","In delivery","Measuring","Realized","Sustained","At risk","Disproven","Retired"].map(s=>'<option '+(i.benefitStatus===s?"selected":"")+'>'+s+'</option>').join("")+'</select></td><td><button class="small danger" data-delete-initiative="'+esc(i.id)+'">Удалить</button></td></tr>'
  ).join("")+'</tbody></table><div class="section-note">«Завершено» означает приёмку внедрения. Для подтверждения выгоды используйте статусы Realized и Sustained после измерения факта и проверки атрибуции.</div>';
  el("initiative-table").querySelectorAll("[data-actual]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.actual);if(i)i.actual=x.value;save();}));
- el("initiative-table").querySelectorAll("[data-status]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.status);if(!i)return;if(x.value==="Завершено"&&!i.actual.trim()){alert("Нельзя завершить инициативу без фактического значения результата. Внесите Actual.");x.value=i.status;return;}i.status=x.value;save();}));
- el("initiative-table").querySelectorAll("[data-benefit]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.benefit);if(!i)return;if(["Realized","Sustained"].includes(x.value)&&!i.actual.trim()){alert("Нельзя подтвердить выгоду без Actual. Внесите фактическое значение.");x.value=i.benefitStatus;return;}i.benefitStatus=x.value;save();}));
+ el("initiative-table").querySelectorAll("[data-actual-source]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.actualSource);if(i)i.actualSource=x.value;save();}));
+ el("initiative-table").querySelectorAll("[data-actual-date]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.actualDate);if(i)i.actualDate=x.value;save();}));
+ el("initiative-table").querySelectorAll("[data-status]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.status);if(!i)return;i.status=x.value;save();}));
+ el("initiative-table").querySelectorAll("[data-benefit]").forEach(x=>x.addEventListener("change",()=>{const i=state.initiatives.find(v=>v.id===x.dataset.benefit);if(!i)return;if(["Realized","Sustained"].includes(x.value)&&(!i.actual.trim()||!i.actualSource.trim()||!i.actualDate)){alert("Для подтверждения выгоды нужны Actual, источник данных и дата измерения.");x.value=i.benefitStatus;return;}i.benefitStatus=x.value;save();}));
  el("initiative-table").querySelectorAll("[data-delete-initiative]").forEach(b=>b.addEventListener("click",()=>{state.initiatives=state.initiatives.filter(i=>i.id!==b.dataset.deleteInitiative);save();renderInitiatives();}));
 }
 el("add-initiative").addEventListener("click",()=>{
@@ -377,7 +373,7 @@ el("add-initiative").addEventListener("click",()=>{
  if(missing.length){alert("Обязательные поля: название, владелец реализации, владелец выгоды, метрика, baseline и target.");return;}
  const i={id:makeId(),name:el("i-name").value.trim(),owner:el("i-owner").value.trim(),benefitOwner:el("i-benefit-owner").value.trim(),
   goal:el("i-goal").value.trim(),metric:el("i-metric").value.trim(),baseline:el("i-baseline").value.trim(),target:el("i-target").value.trim(),
-  actual:"",due:el("i-due").value,budget:number(el("i-budget").value),status:"Запланировано",benefitStatus:"Planned"};
+  actual:"",actualSource:"",actualDate:"",due:el("i-due").value,budget:number(el("i-budget").value),status:"Запланировано",benefitStatus:"Planned"};
  state.initiatives.push(i);
  ["i-name","i-owner","i-benefit-owner","i-goal","i-metric","i-baseline","i-target","i-due","i-budget"].forEach(id=>el(id).value="");
  save();renderInitiatives();
@@ -430,6 +426,7 @@ el("import-file").addEventListener("change",async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  try{
   const obj=JSON.parse(await file.text()),candidate=obj.data||obj;
+  if(isObject(obj)&&Number(obj.schemaVersion)>2)throw new Error("Файл создан более новой версией BI&GO Workbench. Обновите инструмент перед импортом.");
   if(!isObject(candidate)||!Array.isArray(candidate.diagnostic)||![8,9].includes(candidate.diagnostic.length)||!isObject(candidate.finance)||!Array.isArray(candidate.priorities)||!Array.isArray(candidate.initiatives))throw new Error("Формат файла не распознан.");
   const next=normalizeState(candidate);
   if(!confirm("Импорт заменит текущие локальные данные. Рекомендуется сначала экспортировать резервную копию. Продолжить?"))return;
@@ -448,6 +445,7 @@ el("reset").addEventListener("click",()=>{
  state=normalizeState(defaults);save();renderAll();
 });
 fillScales();
+if(loadWarning){const n=document.createElement("div");n.className="notice";n.setAttribute("role","alert");n.textContent=loadWarning;document.querySelector("main").insertBefore(n,document.querySelector("main").firstChild);}
 const today=dateToday();el("d-date").value=today;
 renderAll();
 })();
