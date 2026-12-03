@@ -26,7 +26,7 @@
 - [шаблон оценки](synthetic-case-p001/assessment-template.csv);
 - [реестр доказательств](synthetic-case-p001/evidence-register.csv) как шаблон описания источников;
 - [протокол калибровки](../docs/23-diagnostic-calibration-pilot-protocol.md);
-- компаратор `node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv report.md`.
+- компаратор `node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv evidence-register.csv report.md`.
 
 ## Подготовка реального пилота
 
