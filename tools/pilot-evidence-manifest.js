@@ -71,28 +71,61 @@ function safeResolve(root, relativePath, options = {}) {
   return current;
 }
 
-function hashFile(filePath) {
-  return new Promise((resolve, reject) => {
-    const hash = crypto.createHash("sha256");
-    const stream = fs.createReadStream(filePath);
+async function hashFile(filePath) {
+  // Проверяем объект пути до открытия, а затем сравниваем его с открытым descriptor.
+  // O_NOFOLLOW предотвращает подмену обычного файла символической ссылкой там,
+  // где этот флаг поддерживается операционной системой.
+  const pathStat = fs.lstatSync(filePath, { bigint: true });
+  if (pathStat.isSymbolicLink() || !pathStat.isFile()) {
+    throw new Error("Для хеширования разрешены только обычные файлы: " + filePath);
+  }
 
-    stream.on("data", chunk => hash.update(chunk));
-    stream.on("error", reject);
-    stream.on("end", () => {
-      try {
-        const stat = fs.statSync(filePath);
-        resolve({
-          sizeBytes: stat.size,
-          sha256: hash.digest("hex")
-        });
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  const handle = await fs.promises.open(filePath, flags);
+  try {
+    const before = await handle.stat({ bigint: true });
+    if (!before.isFile()) {
+      throw new Error("Открытый объект не является обычным файлом: " + filePath);
+    }
+    if (before.dev !== pathStat.dev || before.ino !== pathStat.ino) {
+      throw new Error("Файл был подменён между проверкой пути и открытием: " + filePath);
+    }
+    if (before.size > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("Размер файла превышает безопасный диапазон Node.js: " + filePath);
+    }
+
+    const hash = crypto.createHash("sha256");
+    const stream = handle.createReadStream({ autoClose: false });
+    for await (const chunk of stream) {
+      hash.update(chunk);
+    }
+
+    const after = await handle.stat({ bigint: true });
+    const changedDuringRead =
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.size !== after.size ||
+      before.mtimeNs !== after.mtimeNs ||
+      before.ctimeNs !== after.ctimeNs;
+
+    if (changedDuringRead) {
+      throw new Error("Файл изменился во время вычисления SHA-256: " + filePath);
+    }
+
+    return {
+      sizeBytes: Number(after.size),
+      sha256: hash.digest("hex")
+    };
+  } finally {
+    await handle.close();
+  }
 }
 
-function validateManifest(manifest) {
+function manifestPathKey(relativePath) {
+  return normalizeRelativePath(relativePath).join("/").normalize("NFC").toLowerCase();
+}
+
+function validateManifest(manifest, manifestRelativePath = null) {
   const errors = [];
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     return ["Манифест должен быть JSON-объектом."];
@@ -103,8 +136,10 @@ function validateManifest(manifest) {
   if (manifest.hashAlgorithm !== HASH_ALGORITHM) {
     errors.push("hashAlgorithm должен быть " + HASH_ALGORITHM + ".");
   }
-  if (typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt))) {
-    errors.push("createdAt должен содержать корректную дату ISO 8601.");
+  if (typeof manifest.createdAt !== "string" ||
+    !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(manifest.createdAt) ||
+    !Number.isFinite(Date.parse(manifest.createdAt))) {
+    errors.push("createdAt должен содержать корректную дату ISO 8601 в UTC.");
   }
   if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
     errors.push("Манифест должен содержать непустой массив files.");
@@ -112,6 +147,15 @@ function validateManifest(manifest) {
   }
 
   const seen = new Set();
+  let manifestKey = null;
+  if (manifestRelativePath) {
+    try {
+      manifestKey = manifestPathKey(manifestRelativePath);
+    } catch (error) {
+      errors.push("Некорректный путь манифеста: " + error.message);
+    }
+  }
+
   manifest.files.forEach((entry, index) => {
     const label = "files[" + index + "]";
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -122,8 +166,14 @@ function validateManifest(manifest) {
     try {
       const parts = normalizeRelativePath(entry.path);
       const normalized = parts.join("/");
-      if (seen.has(normalized)) errors.push(label + ": повторяющийся путь " + normalized + ".");
-      seen.add(normalized);
+      const key = normalized.normalize("NFC").toLowerCase();
+      if (seen.has(key)) {
+        errors.push(label + ": повторяющийся или конфликтующий по регистру путь " + normalized + ".");
+      }
+      if (manifestKey && key === manifestKey) {
+        errors.push(label + ": манифест не может включать сам себя.");
+      }
+      seen.add(key);
     } catch (error) {
       errors.push(label + ": " + error.message);
     }
@@ -152,7 +202,7 @@ async function createManifest(root, manifestRelativePath, inputPaths) {
   for (const input of inputPaths) {
     const parts = normalizeRelativePath(input);
     const relative = parts.join("/");
-    if (relative === manifestName) {
+    if (manifestPathKey(relative) === manifestPathKey(manifestName)) {
       throw new Error("Сам манифест нельзя включать в список файлов evidence pack.");
     }
     if (seen.has(relative)) {
@@ -169,7 +219,8 @@ async function createManifest(root, manifestRelativePath, inputPaths) {
     });
   }
 
-  files.sort((a, b) => a.path.localeCompare(b.path));
+  // Стабильная сортировка не зависит от локали машины координатора.
+  files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -192,7 +243,7 @@ async function verifyManifest(root, manifestRelativePath) {
     throw new Error("Не удалось прочитать JSON-манифест: " + error.message);
   }
 
-  const errors = validateManifest(manifest);
+  const errors = validateManifest(manifest, manifestRelativePath);
   if (errors.length) {
     return {
       ok: false,
