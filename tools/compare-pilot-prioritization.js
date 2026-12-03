@@ -87,7 +87,11 @@ function validateAssessorRows(rows, evidenceRows, assessorLabel) {
       errors.push(at + ": unknown riskGate.");
     }
 
-    const packHash = String(row.evidence_pack_sha256 || "").trim();
+    const rawPackHash = String(row.evidence_pack_sha256 || "");
+    const packHash = rawPackHash.trim();
+    if (rawPackHash !== packHash) {
+      errors.push(at + ": evidence_pack_sha256 must not contain surrounding whitespace.");
+    }
     if (!/^[a-f0-9]{64}$/.test(packHash)) {
       errors.push(at + ": evidence_pack_sha256 must be a 64-character lowercase SHA-256 hex digest.");
     } else {
@@ -171,7 +175,7 @@ function comparePrioritizationAssessments(assessorA, assessorB, evidenceRows) {
     throw error;
   }
 
-  const evidencePackSha256 = assessorA[0].evidence_pack_sha256;
+  const evidencePackSha256 = String(assessorA[0].evidence_pack_sha256).trim();
   const aById = new Map(assessorA.map(row => [row.opportunity_id, row]));
   const bById = new Map(assessorB.map(row => [row.opportunity_id, row]));
   const aIds = new Set(aById.keys());
