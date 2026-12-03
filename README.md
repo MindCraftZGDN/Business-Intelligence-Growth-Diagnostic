@@ -60,6 +60,9 @@ BI&GO не является готовым программным продукт
 - [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
 - [Совместимость, доступность, мобильный режим и шифрование резервных копий](docs/21-browser-accessibility-and-recovery.md)
 - [Протокол пилотной калибровки диагностики](docs/23-diagnostic-calibration-pilot-protocol.md)
+- [Пакет первого двойного пилота и синтетический dry-run](pilots/README.md)
+- [Компаратор независимых оценок](tools/compare-pilot-assessments.js)
+- [Тесты компаратора пилота](tests/pilot-comparison.test.js)
 - [Модель угроз и проект защиты локальных данных](docs/22-local-data-threat-model-and-session-lock-design.md) — архитектурный проект, не реализовано
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
