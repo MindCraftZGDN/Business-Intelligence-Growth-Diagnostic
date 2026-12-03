@@ -38,9 +38,9 @@ test("prioritization pilot uses the Workbench scoring weights without changing t
   const { candidates, decisions, evidence } = loadInputs();
   const report = evaluatePrioritization(candidates, decisions, evidence);
   assert.deepEqual(report.ranked.map(row => [row.opportunity_id, row.score, row.model_rank]), [
-    ["OP-101", 4.20, 1],
-    ["OP-102", 3.95, 2],
-    ["OP-103", 3.15, 3]
+    ["OP-101", 3.45, 1],
+    ["OP-102", 3.25, 2],
+    ["OP-103", 2.85, 3]
   ]);
 });
 
@@ -111,7 +111,7 @@ test("CLI produces a report with both numerical ranking and decision log", () =>
     ], { cwd: root, stdio: "pipe" });
     const markdown = fs.readFileSync(output, "utf8");
     assert.match(markdown, /OP-101/);
-    assert.match(markdown, /4\.20/);
+    assert.match(markdown, /3\.45/);
     assert.match(markdown, /OP-102/);
     assert.ok(markdown.includes("Evidence A/B/C/D"));
     assert.ok(markdown.includes("Собственник P-001"));
@@ -147,4 +147,24 @@ test("CLI rejects an unknown evidence ID and does not create a report", () => {
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
+});
+
+
+test("all five prioritization criteria require a separate rationale", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const invalid = candidates.map(row => ({ ...row }));
+  invalid[0].urgency_basis = "";
+  const errors = validatePrioritizationInputs(invalid, decisions, evidence);
+  assert.ok(errors.some(error => error.includes("urgency_basis is required")));
+});
+
+test("report exposes separate rationale for each numerical criterion", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const report = evaluatePrioritization(candidates, decisions, evidence);
+  const markdown = renderMarkdown(report);
+  assert.ok(markdown.includes("Impact (3/5)"));
+  assert.ok(markdown.includes("Evidence score (4/5)"));
+  assert.ok(markdown.includes("Strategic fit (4/5)"));
+  assert.ok(markdown.includes("Feasibility (3/5)"));
+  assert.ok(markdown.includes("Urgency (3/5)"));
 });
