@@ -178,11 +178,12 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 "use strict";
 if(!window.BigoCore){alert("Не найдено расчётное ядро bigo-core.js. Убедитесь, что оба файла находятся в одной папке.");return;}
 const Core=window.BigoCore;
-const STORAGE_KEY="bigo_workbench_alpha_v3";
-const LEGACY_KEYS=["bigo_workbench_alpha_v2","bigo_workbench_alpha_v1"];
+const STORAGE_KEY="bigo_workbench_alpha_v4";
+const LEGACY_KEYS=["bigo_workbench_alpha_v3","bigo_workbench_alpha_v2","bigo_workbench_alpha_v1"];
 const defaults={
  diagnostic:Core.DIAGNOSTIC_AREAS.map(()=>({score:"",applicability:"Применима",evidence:"D — неизвестно",note:"",source:""})),
  finance:{...Core.DEFAULT_FINANCE,currency:"USD"},
+ financeProvided:Core.normalizeFinancePresence({...Core.DEFAULT_FINANCE,currency:"USD"},{}),
  priorities:[],initiatives:[],decisions:[]
 };
 let loadWarning="";
@@ -215,25 +216,27 @@ function normalizeState(raw){
  };
  const priorities=Array.isArray(x.priorities)?x.priorities.filter(isObject).map(p=>({
    id:String(p.id||makeId()),name:String(p.name||""),owner:String(p.owner||""),source:String(p.source||""),
-   risk:String(p.risk||""),impact:p.impact===""?"":number(p.impact),
-   evidence:p.evidence===""?"":number(p.evidence),
-   strategicFit:p.strategicFit!==undefined?number(p.strategicFit):number(p.fit),
-   feasibility:number(p.feasibility),urgency:number(p.urgency),
+   risk:String(p.risk||""),impact:optionalNumber(p.impact),
+   evidence:optionalNumber(p.evidence),
+   strategicFit:p.strategicFit!==undefined?optionalNumber(p.strategicFit):optionalNumber(p.fit),
+   feasibility:optionalNumber(p.feasibility),urgency:optionalNumber(p.urgency),
    riskGate:["Не оценён","Нет критического риска","Критический риск"].includes(p.riskGate)?p.riskGate:"Не оценён",
    decision:String(p.decision||"Исследовать")
  })): [];
+ const optionalNumber=value=>value===undefined || value===null || value===""?"":number(value);
  const initiatives=Array.isArray(x.initiatives)?x.initiatives.filter(isObject).map(i=>({
    id:String(i.id||makeId()),name:String(i.name||""),owner:String(i.owner||""),benefitOwner:String(i.benefitOwner||""),
    goal:String(i.goal||""),metric:String(i.metric||""),baseline:i.baseline==null?"":String(i.baseline),target:i.target==null?"":String(i.target),
    actual:i.actual==null?"":String(i.actual),actualSource:String(i.actualSource||""),actualDate:String(i.actualDate||""),due:String(i.due||""),budget:number(i.budget),status:String(i.status||"Запланировано"),
    benefitStatus:String(i.benefitStatus||"Planned")
  })): [];
+ const financeProvided=Core.normalizeFinancePresence(f,x.financeProvided);
  const decisions=Array.isArray(x.decisions)?x.decisions.filter(isObject).map(d=>({
    id:String(d.id||makeId()),date:String(d.date||""),approver:String(d.approver||""),
    context:String(d.context||""),options:String(d.options||""),decision:String(d.decision||""),
    evidence:String(d.evidence||""),review:String(d.review||"")
  })): [];
- return {schemaVersion:3,diagnostic,finance,priorities,initiatives,decisions};
+ return {schemaVersion:4,diagnostic,finance,financeProvided,priorities,initiatives,decisions};
 }
 function loadState(){
  const keys=[STORAGE_KEY,...LEGACY_KEYS];
@@ -246,7 +249,7 @@ function loadState(){
   if(!raw)continue;
   try{
    const parsed=JSON.parse(raw);
-   if(parsed && parsed.schemaVersion>3)throw new Error("Локальная запись создана более новой версией Workbench.");
+   if(parsed && parsed.schemaVersion>4)throw new Error("Локальная запись создана более новой версией Workbench.");
    return normalizeState(parsed);
   }catch(e){
    try{localStorage.setItem("bigo_workbench_recovery_backup_"+key,raw);}catch(backupError){}
@@ -287,29 +290,35 @@ const financeFields={
  investment:"f-investment",additionalFixedPerPeriod:"f-extra-fixed",additionalOrders:"f-extra-orders",periodMonths:"f-period"
 };
 function readFinance(){
- for(const [key,id] of Object.entries(financeFields))state.finance[key]=number(el(id).value);
+ for(const [key,id] of Object.entries(financeFields)){
+  const raw=el(id).value;
+  state.financeProvided[key]=raw.trim()!=="";
+  state.finance[key]=number(raw);
+ }
  state.finance.currency=el("f-currency").value;
 }
 function renderFinance(){
- for(const [key,id] of Object.entries(financeFields))el(id).value=(state.finance[key]===0 && key!=="periodMonths")?"":state.finance[key];
+ for(const [key,id] of Object.entries(financeFields))el(id).value=state.financeProvided[key]?state.finance[key]:"";
  el("f-currency").value=state.finance.currency;
  const r=Core.calculateFinance(state.finance),c=state.finance.currency;
+ const ready=keys=>keys.every(key=>state.financeProvided[key]);
+ const show=(keys,formatter)=>ready(keys)?formatter():"недостаточно данных";
  const rows=[
-  ["Расчётное количество заказов",r.orders.toFixed(1)],
-  ["Расчётная выручка",money(r.revenue,c)],
-  ["Переменные затраты",money(r.variableCosts,c)],
-  ["Маржинальный доход",money(r.contribution,c)],
-  ["Упрощённый результат периода до налогов и неучтённых статей",money(r.resultBeforeTaxAndUnmodelledItems,c)],
-  ["CAC новых клиентов",r.cac===null?"нет данных":money(r.cac,c)],
-  ["Точка безубыточности, заказов",r.breakEvenOrders===null?"не рассчитывается":r.breakEvenOrders.toFixed(1)],
-  ["Дополнительный маржинальный доход",money(r.incrementalContribution,c)],
-  ["Дополнительный регулярный эффект за период",money(r.incrementalNetPerPeriod,c)],
-  ["Эффект после разовых инвестиций за выбранный период",money(r.netAfterInitialInvestment,c)],
-  ["Простой ROI за выбранный период",r.roiForSelectedPeriod===null?"нет данных":(r.roiForSelectedPeriod*100).toFixed(1)+"%"],
-  ["Окупаемость",r.paybackMonths===null?"не рассчитывается":r.paybackMonths.toFixed(1)+" мес."]
+  ["Расчётное количество заказов",show(["leads","conversionPct"],()=>r.orders.toFixed(1))],
+  ["Расчётная выручка",show(["leads","conversionPct","averageOrderValue"],()=>money(r.revenue,c))],
+  ["Переменные затраты",show(["leads","conversionPct","variableCostPerOrder"],()=>money(r.variableCosts,c))],
+  ["Маржинальный доход",show(["leads","conversionPct","averageOrderValue","variableCostPerOrder"],()=>money(r.contribution,c))],
+  ["Упрощённый результат периода до налогов и неучтённых статей",show(["leads","conversionPct","averageOrderValue","variableCostPerOrder","fixedCostsExMarketing","acquisitionCosts"],()=>money(r.resultBeforeTaxAndUnmodelledItems,c))],
+  ["CAC новых клиентов",show(["acquisitionCosts","newCustomers"],()=>r.cac===null?"не рассчитывается":money(r.cac,c))],
+  ["Точка безубыточности, заказов",show(["averageOrderValue","variableCostPerOrder","fixedCostsExMarketing","acquisitionCosts"],()=>r.breakEvenOrders===null?"не рассчитывается":r.breakEvenOrders.toFixed(1))],
+  ["Дополнительный маржинальный доход",show(["additionalOrders","averageOrderValue","variableCostPerOrder"],()=>money(r.incrementalContribution,c))],
+  ["Дополнительный регулярный эффект за период",show(["additionalOrders","averageOrderValue","variableCostPerOrder","additionalFixedPerPeriod"],()=>money(r.incrementalNetPerPeriod,c))],
+  ["Эффект после разовых инвестиций за выбранный период",show(["additionalOrders","averageOrderValue","variableCostPerOrder","additionalFixedPerPeriod","investment"],()=>money(r.netAfterInitialInvestment,c))],
+  ["Простой ROI за выбранный период",show(["additionalOrders","averageOrderValue","variableCostPerOrder","additionalFixedPerPeriod","investment"],()=>r.roiForSelectedPeriod===null?"не рассчитывается":(r.roiForSelectedPeriod*100).toFixed(1)+"%")],
+  ["Окупаемость",show(["additionalOrders","averageOrderValue","variableCostPerOrder","additionalFixedPerPeriod","investment","periodMonths"],()=>r.paybackMonths===null?"не рассчитывается":r.paybackMonths.toFixed(1)+" мес.")]
  ];
  el("finance-results").innerHTML=rows.map(x=>'<div class="metric"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join("")+
- '<div class="section-note"><strong>Ограничения:</strong> результат периода не равен EBITDA, чистой прибыли или денежному потоку. Break-even предполагает однородный продукт или взвешенный средний вклад. ROI относится только к выбранному периоду и не заменяет NPV/IRR. Проверьте налоги, возвраты, скидки, комиссии и прочие затраты отдельно.</div><div class="section-note"><strong>Проверки входных данных:</strong><ul>'+r.warnings.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></div>';
+ '<div class="section-note">«Недостаточно данных» означает, что хотя бы одно обязательное поле не заполнено; это не нулевой фактический результат.</div><div class="section-note"><strong>Ограничения:</strong> результат периода не равен EBITDA, чистой прибыли или денежному потоку. Break-even предполагает однородный продукт или взвешенный средний вклад. ROI относится только к выбранному периоду и не заменяет NPV/IRR. Проверьте налоги, возвраты, скидки, комиссии и прочие затраты отдельно.</div><div class="section-note"><strong>Проверки входных данных:</strong><ul>'+r.warnings.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></div>';
 }
 for(const id of Object.values(financeFields))el(id).addEventListener("input",()=>{readFinance();save();renderFinance();});
 el("f-currency").addEventListener("change",()=>{readFinance();save();renderFinance();});
@@ -401,7 +410,8 @@ function renderOverview(){
  const r=Core.calculateFinance(state.finance);
  el("ov-coverage").textContent=coverage.filled+"/"+coverage.total;
  el("ov-evidence").textContent=coverage.evidenceReady+"/"+coverage.total;
- el("ov-revenue").textContent=money(r.revenue,state.finance.currency);
+ const revenueReady=["leads","conversionPct","averageOrderValue"].every(key=>state.financeProvided[key]);
+ el("ov-revenue").textContent=revenueReady?money(r.revenue,state.finance.currency):"—";
  el("ov-initiatives").textContent=state.initiatives.length;
  el("ov-areas").innerHTML=Core.DIAGNOSTIC_AREAS.map((area,i)=>{
   const d=state.diagnostic[i],na=d.applicability==="Не применима",score=d.score===""?0:number(d.score);
@@ -421,18 +431,27 @@ function download(name,content,type){
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-el("export-json").addEventListener("click",()=>download("bigo-backup-v3.json",JSON.stringify({schemaVersion:3,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
+el("export-json").addEventListener("click",()=>download("bigo-backup-v4.json",JSON.stringify({schemaVersion:4,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
 el("import-json").addEventListener("click",()=>el("import-file").click());
 el("import-file").addEventListener("change",async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  try{
-  const obj=JSON.parse(await file.text()),candidate=obj.data||obj;
-  if(isObject(obj)&&Number(obj.schemaVersion)>3)throw new Error("Файл создан более новой версией BI&GO Workbench. Обновите инструмент перед импортом.");
-  if(!isObject(candidate)||!Array.isArray(candidate.diagnostic)||![8,9].includes(candidate.diagnostic.length)||!isObject(candidate.finance)||!Array.isArray(candidate.priorities)||!Array.isArray(candidate.initiatives))throw new Error("Формат файла не распознан.");
-  const next=normalizeState(candidate);
-  if(!confirm("Импорт заменит текущие локальные данные. Рекомендуется сначала экспортировать резервную копию. Продолжить?"))return;
-  state=next;save();renderAll();alert("Данные импортированы и приведены к схеме v3.");
- }catch(err){alert("Не удалось импортировать JSON: "+err.message);}
+  if(file.size>5*1024*1024)throw new Error("Файл превышает ограничение 5 МБ.");
+  const obj=JSON.parse(await file.text());
+  const validation=Core.validateImportPayload(obj);
+  if(!validation.valid)throw new Error(validation.errors.join("\n"));
+  const next=normalizeState(validation.data);
+  const summary=[
+   "Версия источника: "+validation.schemaVersion,
+   "Диагностические области: "+validation.counts.diagnostic,
+   "Возможности: "+validation.counts.priorities,
+   "Инициативы: "+validation.counts.initiatives,
+   "Решения: "+validation.counts.decisions,
+   ...validation.warnings
+  ].join("\n");
+  if(!confirm("Проверка структуры пройдена.\n\n"+summary+"\n\nТекущие локальные данные будут заменены. Перед продолжением рекомендуется сделать JSON-резервную копию. Продолжить?"))return;
+  state=next;save();renderAll();alert("Импорт завершён. Данные приведены к схеме v4.");
+ }catch(err){alert("Не удалось импортировать JSON:\n"+err.message);}
  finally{e.target.value="";}
 });
 el("export-csv").addEventListener("click",()=>{

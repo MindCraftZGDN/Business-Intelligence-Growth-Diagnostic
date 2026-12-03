@@ -20,8 +20,12 @@ test("Workbench includes all core section containers and the expected schema ver
   for (const id of ["overview", "diagnostic", "finance", "opportunities", "initiatives", "decisions"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
-  assert.match(html, /bigo_workbench_alpha_v3/);
-  assert.match(html, /schemaVersion:3/);
+  assert.match(html, /bigo_workbench_alpha_v4/);
+  assert.match(html, /schemaVersion:4/);
+  assert.match(html, /Core\.validateImportPayload\(obj\)/);
+  assert.match(html, /file\.size>5\*1024\*1024/);
+  assert.match(html, /financeProvided/);
+  assert.match(html, /недостаточно данных/);
 });
 
 test("Workbench element references resolve to existing HTML ids", () => {

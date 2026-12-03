@@ -51,6 +51,7 @@ BI&GO не является готовым программным продукт
 - [Обезличенные пилотные сценарии](docs/17-anonymized-pilot-patterns.md)
 - [Отраслевые операционные модули](docs/18-operational-data-modules.md)
 - [Рабочая книга Excel 0.2.0-alpha](docs/19-excel-workbook.md)
+- [Импорт JSON и полнота финансовых данных Workbench](docs/20-json-import-and-finance-readiness.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип
 - [Расчётное ядро](tools/bigo-core.js)
 - [Регрессионные тесты расчётного ядра](tests/core.test.js)
