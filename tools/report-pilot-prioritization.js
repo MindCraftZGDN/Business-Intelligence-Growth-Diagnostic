@@ -174,8 +174,13 @@ function evaluatePrioritization(candidates, decisions, evidenceRows) {
 
 function md(value) {
   return String(value === undefined || value === null || value === "" ? "—" : value)
+    .replace(/\r?\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
-    .replace(/\r?\n/g, " ");
+    .replace(/([\x60*_{}\[\]()!#])/g, "\\$1");
 }
 
 function renderMarkdown(report, options = {}) {
