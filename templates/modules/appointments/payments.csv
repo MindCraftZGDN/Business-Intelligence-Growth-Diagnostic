@@ -1,1 +1,1 @@
-payment_id;appointment_id;operation_date;operation_type;amount_positive;currency;payment_method;document_ref;note_anonymized
+payment_id;appointment_id;operation_date;operation_type;amount_positive;amount_signed_derived;currency;payment_method;document_ref;note_anonymized
