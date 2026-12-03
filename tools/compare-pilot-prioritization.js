@@ -11,6 +11,10 @@ const {
 const {
   REQUIRED_CANDIDATE_COLUMNS
 } = require("./report-pilot-prioritization.js");
+const REQUIRED_COMPARISON_COLUMNS = [
+  ...REQUIRED_CANDIDATE_COLUMNS,
+  "evidence_pack_sha256"
+];
 
 const SCORE_KEYS = ["impact", "evidence", "strategicFit", "feasibility", "urgency"];
 const SCORE_LABELS = {
@@ -47,12 +51,13 @@ const SCOPE_FIELDS = [
 function validateAssessorRows(rows, evidenceRows, assessorLabel) {
   const errors = [
     ...validateEvidenceRegister(evidenceRows, "Evidence register"),
-    ...validateHeaders(rows, REQUIRED_CANDIDATE_COLUMNS, assessorLabel)
+    ...validateHeaders(rows, REQUIRED_COMPARISON_COLUMNS, assessorLabel)
   ];
   if (!rows.length) errors.push(assessorLabel + ": at least one opportunity is required.");
 
   const evidenceIds = new Set(evidenceRows.map(row => String(row.source_id || "").trim()));
   const opportunityIds = new Set();
+  const evidencePackHashes = new Set();
 
   rows.forEach((row, index) => {
     const at = assessorLabel + " row " + (index + 1);
@@ -82,6 +87,13 @@ function validateAssessorRows(rows, evidenceRows, assessorLabel) {
       errors.push(at + ": unknown riskGate.");
     }
 
+    const packHash = String(row.evidence_pack_sha256 || "").trim();
+    if (!/^[a-f0-9]{64}$/.test(packHash)) {
+      errors.push(at + ": evidence_pack_sha256 must be a 64-character lowercase SHA-256 hex digest.");
+    } else {
+      evidencePackHashes.add(packHash);
+    }
+
     for (const key of SCORE_KEYS) {
       const value = Number(row[key]);
       if (!Number.isInteger(value) || value < 1 || value > 5 || row[key] === "") {
@@ -98,6 +110,10 @@ function validateAssessorRows(rows, evidenceRows, assessorLabel) {
       }
     }
   });
+
+  if (evidencePackHashes.size > 1) {
+    errors.push(assessorLabel + ": every opportunity row must reference the same evidence pack SHA-256.");
+  }
 
   return errors;
 }
@@ -141,12 +157,21 @@ function comparePrioritizationAssessments(assessorA, assessorB, evidenceRows) {
     ...validateAssessorRows(assessorA, evidenceRows, "Assessor A"),
     ...validateAssessorRows(assessorB, evidenceRows, "Assessor B")
   ];
+  if (assessorA.length && assessorB.length) {
+    const hashA = new Set(assessorA.map(row => String(row.evidence_pack_sha256 || "").trim()));
+    const hashB = new Set(assessorB.map(row => String(row.evidence_pack_sha256 || "").trim()));
+    if (hashA.size === 1 && hashB.size === 1 && [...hashA][0] !== [...hashB][0]) {
+      errors.push("Assessor A and B must reference the same frozen evidence pack SHA-256.");
+    }
+  }
+
   if (errors.length) {
     const error = new Error("Prioritization assessment validation failed:\n- " + errors.join("\n- "));
     error.validationErrors = errors;
     throw error;
   }
 
+  const evidencePackSha256 = assessorA[0].evidence_pack_sha256;
   const aById = new Map(assessorA.map(row => [row.opportunity_id, row]));
   const bById = new Map(assessorB.map(row => [row.opportunity_id, row]));
   const aIds = new Set(aById.keys());
@@ -221,6 +246,7 @@ function comparePrioritizationAssessments(assessorA, assessorB, evidenceRows) {
     candidates.filter(row => String(row[key] || "").includes(fragment)).length;
   return {
     opportunity_count: candidates.length,
+    evidence_pack_sha256: evidencePackSha256,
     assessor_a_scored_count: candidates.filter(row => row.score_a !== null).length,
     assessor_b_scored_count: candidates.filter(row => row.score_b !== null).length,
     assessor_a_risk_not_assessed_count: statusCount("status_a", "требуется проверка рисков"),
@@ -267,6 +293,7 @@ function renderMarkdown(report, title = "Сравнение независимы
     "| Показатель | Значение |",
     "|---|---:|",
     "| Возможностей в обеих формах | " + report.opportunity_count + " |",
+    "| Frozen evidence pack SHA-256 | " + mdCell(report.evidence_pack_sha256) + " |",
     "| Допущено к ранжированию A | " + report.assessor_a_scored_count + " |",
     "| Допущено к ранжированию B | " + report.assessor_b_scored_count + " |",
     "| Совместно допущено A/B | " + report.both_ranked_count + " |",
@@ -414,6 +441,7 @@ if (require.main === module) {
 module.exports = {
   SCORE_KEYS,
   SCORE_LABELS,
+  REQUIRED_COMPARISON_COLUMNS,
   validateAssessorRows,
   comparePrioritizationAssessments,
   renderMarkdown,
