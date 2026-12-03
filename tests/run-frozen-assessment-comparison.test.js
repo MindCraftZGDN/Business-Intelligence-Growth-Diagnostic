@@ -265,7 +265,7 @@ test("runner refuses to overwrite an existing comparison report", async () => {
     const existing = writeFile(f.root, "comparison.md", "keep this file");
     const result = runCli(f);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /already exists|EEXIST|File exists/i);
+    assert.match(result.stderr, /уже существует|EEXIST|File exists/i);
     assert.equal(fs.readFileSync(existing, "utf8"), "keep this file");
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
