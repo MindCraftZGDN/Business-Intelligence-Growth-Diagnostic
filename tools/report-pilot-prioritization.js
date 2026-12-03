@@ -13,6 +13,7 @@ const REQUIRED_CANDIDATE_COLUMNS = [
   "opportunity_id", "title", "category", "segment", "mechanism",
   "source_ids", "period", "claim", "evidence_grade", "limitations",
   "impact", "evidence", "strategicFit", "feasibility", "urgency",
+  "impact_basis", "evidence_basis", "strategic_fit_basis", "feasibility_basis", "urgency_basis",
   "riskGate", "risk_review", "scenario_only", "next_test"
 ];
 const REQUIRED_DECISION_COLUMNS = [
@@ -62,7 +63,8 @@ function validatePrioritizationInputs(candidates, decisions, evidenceRows) {
     candidateIds.add(id);
 
     for (const field of ["title", "category", "segment", "mechanism", "period", "claim",
-      "limitations", "risk_review", "next_test"]) {
+      "limitations", "impact_basis", "evidence_basis", "strategic_fit_basis",
+      "feasibility_basis", "urgency_basis", "risk_review", "next_test"]) {
       if (!String(row[field] || "").trim()) errors.push(at + ": " + field + " is required.");
     }
 
@@ -195,6 +197,21 @@ function renderMarkdown(report, title = "Синтетическая приори
       row.impact, row.evidence, row.strategicFit, row.feasibility, row.urgency,
       row.score.toFixed(2), row.evidence_grade, row.source_ids, row.riskGate
     ].map(md).join(" | ") + " |");
+  }
+
+  lines.push("", "## Обоснование пяти оценок", "");
+  for (const row of report.candidates) {
+    lines.push("### " + md(row.opportunity_id) + " — " + md(row.title), "");
+    for (const [key, label] of [
+      ["impact_basis", "Impact"],
+      ["evidence_basis", "Evidence score"],
+      ["strategic_fit_basis", "Strategic fit"],
+      ["feasibility_basis", "Feasibility"],
+      ["urgency_basis", "Urgency"]
+    ]) {
+      lines.push("- **" + label + " (" + md(row[key.replace("_basis", "")]) + "/5):** " + md(row[key]));
+    }
+    lines.push("");
   }
 
   lines.push(
