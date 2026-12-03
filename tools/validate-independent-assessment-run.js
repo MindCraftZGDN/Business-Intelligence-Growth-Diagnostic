@@ -263,15 +263,21 @@ async function validateAssessmentRun(options) {
     };
   }
 
-  const protectedFiles = new Set(
-    [custodyPath, instructionsPath, evidenceManifestPath]
-      .filter(value => typeof value === "string" && value.trim())
-      .map(pathKey)
-  );
-  for (const row of custodyRows) {
-    if (protectedFiles.has(pathKey(row.assessment_file))) {
-      errors.push("Файл формы не может совпадать с custody register, инструкцией или evidence manifest.");
+  let protectedFiles;
+  try {
+    protectedFiles = new Set(
+      [custodyPath, instructionsPath, evidenceManifestPath]
+        .filter(value => typeof value === "string" && value.trim())
+        .map(value => safeResolve(root, value).normalize("NFC").toLowerCase())
+    );
+    for (const row of custodyRows) {
+      const assessmentPath = safeResolve(root, row.assessment_file).normalize("NFC").toLowerCase();
+      if (protectedFiles.has(assessmentPath)) {
+        errors.push("Файл формы не может совпадать с custody register, инструкцией или evidence manifest.");
+      }
     }
+  } catch (error) {
+    errors.push("Не удалось безопасно разрешить путь файла формы или custody: " + error.message);
   }
   if (errors.length) {
     return { ok: false, errors, assessors: [], custodyRegisterSha256 };
