@@ -38,11 +38,5 @@ jobs:
       - name: Проверить синтаксис расчётного ядра
         run: node --check tools/bigo-core.js
 
-      - name: Проверить синтаксис интерфейса
-        run: node --test tests/workbench-syntax.test.js
-
-      - name: Запустить регрессионные тесты
-        run: node --test tests/core.test.js
-
-      - name: Проверить отсутствие клиентских файлов и локальных секретов в публичных шаблонах
-        run: node tests/repository-hygiene.test.js
+      - name: Запустить все тесты
+        run: node --test tests/*.test.js
