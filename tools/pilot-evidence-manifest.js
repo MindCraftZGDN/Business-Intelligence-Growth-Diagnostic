@@ -10,7 +10,7 @@ const HASH_ALGORITHM = "SHA-256";
 
 function normalizeRelativePath(value) {
   const raw = String(value || "").replace(/\\/g, "/");
-  if (/[\\x00-\\x1F\\x7F]/.test(raw)) {
+  if (/[\x00-\x1F\x7F]/.test(raw)) {
     throw new Error("Путь не должен содержать управляющие символы.");
   }
   if (!raw || raw.startsWith("/") || /^[A-Za-z]:/.test(raw)) {
