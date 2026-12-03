@@ -215,17 +215,19 @@ function normalizeState(raw){
      note:String(d.note||""),source:String(d.source||"")};
  });
  const f=isObject(x.finance)?x.finance:{};
- const finance={...Core.DEFAULT_FINANCE,
-   leads:number(f.leads),conversionPct:number(f.conversionPct!==undefined?f.conversionPct:f.conv),
-   averageOrderValue:number(f.averageOrderValue!==undefined?f.averageOrderValue:f.aov),
-   variableCostPerOrder:number(f.variableCostPerOrder!==undefined?f.variableCostPerOrder:f.variable),
-   fixedCostsExMarketing:number(f.fixedCostsExMarketing!==undefined?f.fixedCostsExMarketing:f.fixed),
-   marketingSpend:number(f.marketingSpend!==undefined?f.marketingSpend:f.marketing),
-   newCustomers:number(f.newCustomers),
-   investment:number(f.investment!==undefined?f.investment:f.investment),
-   additionalFixedPerPeriod:number(f.additionalFixedPerPeriod!==undefined?f.additionalFixedPerPeriod:f.extraFixed),
-   additionalOrders:number(f.additionalOrders!==undefined?f.additionalOrders:f.extraOrders),
-   periodMonths:number(f.periodMonths!==undefined?f.periodMonths:f.period),
+ const pick=(current,legacy,key)=>current!==undefined?current:(legacy!==undefined?legacy:Core.DEFAULT_FINANCE[key]);
+ const finance={
+   leads:number(pick(f.leads,undefined,"leads")),
+   conversionPct:number(pick(f.conversionPct,f.conv,"conversionPct")),
+   averageOrderValue:number(pick(f.averageOrderValue,f.aov,"averageOrderValue")),
+   variableCostPerOrder:number(pick(f.variableCostPerOrder,f.variable,"variableCostPerOrder")),
+   fixedCostsExMarketing:number(pick(f.fixedCostsExMarketing,f.fixed,"fixedCostsExMarketing")),
+   marketingSpend:number(pick(f.marketingSpend,f.marketing,"marketingSpend")),
+   newCustomers:number(pick(f.newCustomers,undefined,"newCustomers")),
+   investment:number(pick(f.investment,undefined,"investment")),
+   additionalFixedPerPeriod:number(pick(f.additionalFixedPerPeriod,f.extraFixed,"additionalFixedPerPeriod")),
+   additionalOrders:number(pick(f.additionalOrders,f.extraOrders,"additionalOrders")),
+   periodMonths:number(pick(f.periodMonths,f.period,"periodMonths")),
    currency:["USD","RUB","EUR","KZT","GBP"].includes(f.currency)?f.currency:"USD"
  };
  const priorities=Array.isArray(x.priorities)?x.priorities.filter(isObject).map(p=>({
