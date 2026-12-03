@@ -33,7 +33,7 @@ function normalizeRelativePath(value) {
       throw new Error("Сегмент пути не должен заканчиваться точкой или пробелом: " + JSON.stringify(part));
     }
     const windowsBaseName = part.split(".")[0].toUpperCase();
-    if (/^(CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[1-9]|LPT[1-9])$/.test(windowsBaseName)) {
+    if (["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"].includes(windowsBaseName)) {
       throw new Error("Зарезервированное имя файла Windows запрещено: " + JSON.stringify(part));
     }
   }
