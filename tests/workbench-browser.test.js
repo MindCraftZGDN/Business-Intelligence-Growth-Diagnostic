@@ -512,4 +512,112 @@ if (!browserType) {
     });
   });
 
+
+  test("Импортированный HTML-текст отображается как текст, а не исполняется", async () => {
+    const payloadText = '"><img data-bigo-xss="1" src="/missing-xss-probe" onerror="document.documentElement.dataset.bigoXss=\'triggered\'">';
+    const financeProvided = Object.fromEntries(core.FINANCE_INPUT_KEYS.map(key => [key, false]));
+    const maliciousBackup = {
+      schemaVersion: 4,
+      data: {
+        schemaVersion: 4,
+        diagnostic: Array.from({ length: 9 }, () => ({
+          score: "",
+          applicability: "Применима",
+          evidence: "D — неизвестно",
+          note: payloadText,
+          source: payloadText
+        })),
+        finance: { ...core.DEFAULT_FINANCE },
+        financeProvided,
+        priorities: [{
+          id: "xss-priority",
+          name: payloadText,
+          owner: payloadText,
+          source: payloadText,
+          risk: payloadText,
+          impact: 5,
+          evidence: 5,
+          strategicFit: 5,
+          feasibility: 5,
+          urgency: 5,
+          riskGate: "Нет критического риска",
+          decision: payloadText
+        }],
+        initiatives: [{
+          id: "xss-initiative",
+          name: payloadText,
+          owner: payloadText,
+          benefitOwner: payloadText,
+          goal: payloadText,
+          metric: payloadText,
+          baseline: "",
+          target: "",
+          actual: "",
+          actualSource: payloadText,
+          actualDate: "",
+          due: "",
+          budget: 0,
+          status: "Запланировано",
+          benefitStatus: "Planned"
+        }],
+        decisions: [{
+          id: "xss-decision",
+          date: "2026-01-01",
+          approver: payloadText,
+          context: payloadText,
+          options: payloadText,
+          decision: payloadText,
+          evidence: payloadText,
+          review: payloadText
+        }]
+      }
+    };
+    const validation = core.validateImportPayload(maliciousBackup);
+    assert.equal(validation.valid, true, "Тестовая резервная копия должна быть валидной по схеме v4.");
+
+    await withPage(async page => {
+      const dialogs = [];
+      page.on("dialog", async dialog => {
+        dialogs.push({ type: dialog.type(), message: dialog.message() });
+        await dialog.accept();
+      });
+
+      await page.locator("#import-file").setInputFiles({
+        name: "html-escaping-regression.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(maliciousBackup))
+      });
+
+      await page.waitForFunction(() => {
+        const raw = localStorage.getItem("bigo_workbench_alpha_v4");
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        return saved.priorities.length === 1 &&
+          saved.initiatives.length === 1 &&
+          saved.decisions.length === 1;
+      });
+      await page.waitForTimeout(150);
+
+      assert.ok(dialogs.some(item => item.message.includes("Проверка структуры пройдена")));
+      assert.ok(dialogs.some(item => item.message.includes("Импорт завершён")));
+
+      const rendered = await Promise.all([
+        page.locator("#diagnostic-list").innerText(),
+        page.locator("#priority-table").innerText(),
+        page.locator("#initiative-table").innerText(),
+        page.locator("#decision-table").innerText()
+      ]);
+      for (const output of rendered) {
+        assert.ok(output.includes(payloadText), "Импортированное значение должно отображаться как обычный текст.");
+      }
+
+      assert.equal(await page.locator('[data-bigo-xss]').count(), 0, "HTML из импорта не должен создавать DOM-элементы.");
+      assert.equal(
+        await page.evaluate(() => document.documentElement.dataset.bigoXss || ""),
+        "",
+        "Обработчик события из импортированного HTML не должен исполняться."
+      );
+    });
+  });
+
 }
