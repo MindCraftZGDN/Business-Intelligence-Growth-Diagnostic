@@ -9,7 +9,7 @@ const { parseCsv, validateAssessment, validateEvidenceRegister, validateSourceRe
 const { comparePrioritizationAssessments, renderMarkdown: renderPrioritizationMarkdown } =
   require("./compare-pilot-prioritization.js");
 const { validateAssessmentRun } = require("./validate-independent-assessment-run.js");
-const { safeResolve, normalizeRelativePath, readStableFile, verifyManifest } =
+const { safeResolve, normalizeRelativePath, readStableFile, hashFile, verifyManifest } =
   require("./pilot-evidence-manifest.js");
 
 function sha256(bytes) {
@@ -117,6 +117,7 @@ async function runFrozenComparison(options) {
   const evidenceRows = parseCsv(evidenceBytes.toString("utf8"));
   const forms = {};
   const formHashes = {};
+  const seenPhysicalFiles = new Map();
 
   for (const [slot, custodyRow] of [["A", rowA], ["B", rowB]]) {
     const formPath = safeResolve(root, custodyRow.assessment_file);
@@ -124,6 +125,17 @@ async function runFrozenComparison(options) {
     const formHash = sha256(formBytes);
     if (formHash !== custodyRow.assessment_sha256) {
       throw new Error("Форма " + slot + " изменилась после проверки custody; сравнение остановлено.");
+    }
+    const pathHash = await hashFile(formPath);
+    if (pathHash.sha256 !== formHash) {
+      throw new Error("Файл формы " + slot + " изменился во время повторной проверки.");
+    }
+    if (pathHash.fileIdentity && pathHash.fileIdentity.inode !== "0") {
+      const identity = pathHash.fileIdentity.device + ":" + pathHash.fileIdentity.inode;
+      if (seenPhysicalFiles.has(identity)) {
+        throw new Error("Формы A/B после custody-проверки указывают на один физический файл (hard link).");
+      }
+      seenPhysicalFiles.set(identity, slot);
     }
     forms[slot] = parseCsv(formBytes.toString("utf8"));
     formHashes[slot] = formHash;
