@@ -89,6 +89,20 @@ test("rejects a relative destination", () => {
   );
 });
 
+test("rejects a destination whose parent does not exist", () => {
+  const parent = makeParent();
+  const destination = path.join(parent, "missing-parent", "pilot-workspace");
+  try {
+    assert.throws(
+      () => resolveNewWorkspace(destination, ROOT),
+      /родительский каталог workspace должен существовать/i
+    );
+    assert.equal(fs.existsSync(path.dirname(destination)), false);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test("rejects a destination inside the public repository without creating it", () => {
   const destination = path.join(ROOT, ".private-pilot-workspace-test");
   assert.throws(
