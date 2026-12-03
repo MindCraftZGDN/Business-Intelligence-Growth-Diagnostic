@@ -58,7 +58,7 @@ BI&GO не является готовым программным продукт
 - [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
 - [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
-- [Совместимость и доступность Workbench](docs/21-browser-accessibility-and-recovery.md)
+- [Совместимость, доступность, мобильный режим и шифрование резервных копий](docs/21-browser-accessibility-and-recovery.md)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
@@ -128,6 +128,8 @@ BI&GO помогает структурировать управленчески
 - восстановление исходного текста повреждённого локального хранилища;
 - клавиатурную навигацию по вкладкам;
 - автоматический аудит WCAG 2.2 AA через axe-core;
-- полный цикл экспорта и последующего импорта JSON-резервной копии.
+- полный цикл экспорта и последующего импорта JSON-резервной копии;
+- шифрование резервной копии и отказ при неверной парольной фразе;
+- адаптацию к мобильному экрану шириной 360 px.
 
 Локальный запуск на Node.js 24: установите инструменты командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1`, затем нужный движок командой `npx playwright install --only-shell chromium` (или `npx playwright install firefox` / `webkit`) и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
