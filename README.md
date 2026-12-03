@@ -62,6 +62,9 @@ BI&GO не является готовым программным продукт
 - [Протокол пилотной калибровки диагностики](docs/23-diagnostic-calibration-pilot-protocol.md)
 - [Пакет первого двойного пилота и синтетический dry-run](pilots/README.md)
 - [Компаратор независимых оценок](tools/compare-pilot-assessments.js) — требует две формы и реестр доказательств.
+- [Калибровка приоритизации возможностей](docs/24-prioritization-calibration-and-pilot.md)
+- [Компаратор синтетической приоритизации](tools/report-pilot-prioritization.js)
+- [Тесты приоритизации](tests/pilot-prioritization.test.js)
 - [Тесты компаратора пилота](tests/pilot-comparison.test.js)
 - [Модель угроз и проект защиты локальных данных](docs/22-local-data-threat-model-and-session-lock-design.md) — архитектурный проект, не реализовано
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
