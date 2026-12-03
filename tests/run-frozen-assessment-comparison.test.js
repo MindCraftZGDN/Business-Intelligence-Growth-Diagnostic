@@ -181,8 +181,8 @@ function runCli(f, options = {}) {
 
 
 test("provenance path is flattened and Markdown-escaped", () => {
-  const escaped = safeMarkdownText("pack\\n- # [evil](url) | <script>x</script> `code`");
-  assert.equal(escaped.includes("\\n"), false);
+  const escaped = safeMarkdownText("pack\n- # [evil](url) | <script>x</script> `code`");
+  assert.equal(escaped.includes(String.fromCharCode(10)), false);
   assert.ok(escaped.includes("\\|"));
   assert.ok(escaped.includes("\\["));
   assert.ok(escaped.includes("\\`"));
