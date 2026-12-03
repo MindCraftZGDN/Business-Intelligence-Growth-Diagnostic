@@ -246,19 +246,29 @@ test("does not delete a directory created by another process after preflight", (
   }
 });
 
-test("cleans up only its own partially created workspace after a write failure", () => {
+test("cleans up its own partially created workspace after a file write failure", () => {
   const parent = makeParent();
   const destination = path.join(parent, "partial-workspace");
-  const originalLength = TEMPLATE_FILES.length;
+  const originalOpenSync = fs.openSync;
+  let openCalls = 0;
   try {
-    TEMPLATE_FILES.push(["pilots/templates/evidence-register-template.csv", "README.md"]);
+    fs.openSync = function patchedOpenSync(...args) {
+      openCalls += 1;
+      if (openCalls === 3) {
+        const error = new Error("simulated disk write failure");
+        error.code = "EIO";
+        throw error;
+      }
+      return originalOpenSync.apply(this, args);
+    };
     assert.throws(
       () => createWorkspace(destination, { repoRoot: ROOT }),
-      error => error && error.code === "EEXIST"
+      error => error && error.code === "EIO"
     );
     assert.equal(fs.existsSync(destination), false);
+    assert.equal(openCalls, 3);
   } finally {
-    TEMPLATE_FILES.splice(originalLength);
+    fs.openSync = originalOpenSync;
     fs.rmSync(parent, { recursive: true, force: true });
   }
 });
