@@ -23,7 +23,7 @@ test("Workbench includes all core section containers and the expected schema ver
   assert.match(html, /bigo_workbench_alpha_v4/);
   assert.match(html, /schemaVersion:4/);
   assert.match(html, /Core\.validateImportPayload\(obj\)/);
-  assert.match(html, /file\.size>5\*1024\*1024/);
+  assert.match(html, /file\.size>BACKUP_MAX_ENVELOPE_BYTES/);
   assert.match(html, /financeProvided/);
   assert.match(html, /недостаточно данных/);
 });
@@ -71,6 +71,6 @@ test("Workbench exposes encrypted backup controls and bounded Web Crypto setting
   assert.match(html, /BACKUP_PBKDF2_ITERATIONS=600000/);
   assert.match(html, /name:"AES-GCM",length:256/);
   assert.match(html, /name:"PBKDF2",salt,iterations:BACKUP_PBKDF2_ITERATIONS,hash:"SHA-256"/);
-  assert.match(html, /BACKUP_MAX_PLAINTEXT_BYTES=5\\*1024\\*1024/);
-  assert.match(html, /BACKUP_MAX_ENVELOPE_BYTES=7\\*1024\\*1024/);
+  assert.ok(html.includes("BACKUP_MAX_PLAINTEXT_BYTES=5*1024*1024"));
+  assert.ok(html.includes("BACKUP_MAX_ENVELOPE_BYTES=7*1024*1024"));
 });
