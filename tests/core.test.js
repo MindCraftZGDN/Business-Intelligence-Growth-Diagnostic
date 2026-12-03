@@ -1,0 +1,67 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const core=require("../tools/bigo-core.js");
+
+test("finance model computes the transparent sample case",()=>{
+  const r=core.calculateFinance({
+    leads:500,conversionPct:6,averageOrderValue:1000,variableCostPerOrder:650,
+    fixedCostsExMarketing:8000,marketingSpend:3000,newCustomers:30,
+    investment:5000,additionalFixedPerPeriod:500,additionalOrders:10,periodMonths:1
+  });
+  assert.equal(r.orders,30);
+  assert.equal(r.revenue,30000);
+  assert.equal(r.variableCosts,19500);
+  assert.equal(r.contribution,10500);
+  assert.equal(r.resultBeforeTaxAndUnmodelledItems,-500);
+  assert.equal(r.cac,100);
+  assert.ok(Math.abs(r.breakEvenOrders-31.4285714286)<1e-8);
+  assert.equal(r.incrementalContribution,3500);
+  assert.equal(r.incrementalNetPerPeriod,3000);
+  assert.equal(r.netAfterInitialInvestment,-2000);
+  assert.equal(r.roiForSelectedPeriod,-0.4);
+  assert.ok(Math.abs(r.paybackMonths-5/3)<1e-8);
+});
+
+test("CAC is unknown when new-customer attribution is unavailable",()=>{
+  const r=core.calculateFinance({leads:100,conversionPct:10,marketingSpend:1200,newCustomers:0});
+  assert.equal(r.cac,null);
+  assert.ok(r.warnings.some(x=>x.includes("CAC не рассчитывается")));
+});
+
+test("break-even is not presented when contribution per order is non-positive",()=>{
+  const r=core.calculateFinance({averageOrderValue:100,variableCostPerOrder:120});
+  assert.equal(r.breakEvenOrders,null);
+});
+
+test("critical risk blocks opportunity even with high scores",()=>{
+  const p={impact:5,evidence:5,strategicFit:5,feasibility:5,urgency:5,riskGate:"Критический риск"};
+  const r=core.scoreOpportunity(p);
+  assert.equal(r.score,null);
+  assert.match(r.status,/Заблокировано/);
+});
+
+test("opportunity is not scored when risk gate has not been checked",()=>{
+  const p={impact:5,evidence:5,strategicFit:5,feasibility:5,urgency:5,riskGate:"Не оценён"};
+  const r=core.scoreOpportunity(p);
+  assert.equal(r.score,null);
+  assert.match(r.status,/проверка рисков/);
+});
+
+test("opportunity gets a screening score only when scores and risk gate are complete",()=>{
+  const p={impact:4,evidence:3,strategicFit:5,feasibility:4,urgency:2,riskGate:"Нет критического риска"};
+  const r=core.scoreOpportunity(p);
+  assert.equal(r.score,3.75);
+  assert.equal(r.status,"Допущено к сравнению");
+});
+
+test("diagnostic coverage is not an average maturity score",()=>{
+  const rows=[
+    {score:4,evidence:"A — подтверждено"},
+    {score:2,evidence:"C — гипотеза"},
+    {score:"",evidence:"D — неизвестно"}
+  ];
+  const r=core.diagnosticCoverage(rows);
+  assert.equal(r.total,9);
+  assert.equal(r.filled,2);
+  assert.equal(r.evidenceReady,1);
+});
