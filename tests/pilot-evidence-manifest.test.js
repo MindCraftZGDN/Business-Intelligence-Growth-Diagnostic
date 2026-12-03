@@ -177,6 +177,18 @@ test("CLI creates and verifies a manifest, then fails verification after tamperi
     assert.ok(manifestHash);
     const trustedHash = manifestHash[1];
 
+    const missingTrustedHash = spawnSync(process.execPath, [
+      script, "verify", manifest
+    ], { cwd: root, encoding: "utf8" });
+    assert.equal(missingTrustedHash.status, 2);
+    assert.match(missingTrustedHash.stderr, /trusted-manifest-sha256/);
+
+    const blankTrustedHash = spawnSync(process.execPath, [
+      script, "verify", manifest, ""
+    ], { cwd: root, encoding: "utf8" });
+    assert.equal(blankTrustedHash.status, 1);
+    assert.match(blankTrustedHash.stderr, /Ожидаемый SHA-256 манифеста/);
+
     const verifyOutput = execFileSync(process.execPath, [
       script, "verify", manifest, trustedHash
     ], { cwd: root, encoding: "utf8" });
