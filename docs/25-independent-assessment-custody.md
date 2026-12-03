@@ -28,7 +28,21 @@ node tools/pilot-evidence-manifest.js create pack/evidence-manifest.json pack/E0
 node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUSTED_MANIFEST_SHA256"
 ```
 
-После финализации custody register получить SHA-256 его байтов и сохранить hash отдельно, например в согласованном защищённом журнале. Команда проверки:
+После финализации custody register вычислить SHA-256 его точных байтов и сохранить hash отдельно. В PowerShell:
+
+```powershell
+(Get-FileHash .\assessment-custody.csv -Algorithm SHA256).Hash.ToLower()
+```
+
+В Linux/macOS:
+
+```bash
+sha256sum assessment-custody.csv
+```
+
+Скопировать полученное значение в защищённый журнал/канал. При проверке передавать именно это заранее сохранённое значение, а не вычислять новый hash после возможного изменения файла.
+
+Команда проверки:
 ```bash
 node tools/validate-independent-assessment-run.js \
   assessment-custody.csv \
