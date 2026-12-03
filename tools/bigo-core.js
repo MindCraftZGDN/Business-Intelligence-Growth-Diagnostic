@@ -17,9 +17,9 @@
   ];
 
   const DEFAULT_FINANCE={
-    leads:500,conversionPct:6,averageOrderValue:1000,variableCostPerOrder:650,
-    fixedCostsExMarketing:8000,marketingSpend:3000,newCustomers:30,
-    investment:5000,additionalFixedPerPeriod:500,additionalOrders:10,periodMonths:1
+    leads:0,conversionPct:0,averageOrderValue:0,variableCostPerOrder:0,
+    fixedCostsExMarketing:0,marketingSpend:0,newCustomers:0,
+    investment:0,additionalFixedPerPeriod:0,additionalOrders:0,periodMonths:1
   };
 
   const PRIORITY_WEIGHTS={
@@ -40,7 +40,8 @@
     const f={...DEFAULT_FINANCE,...(raw&&typeof raw==="object"?raw:{})};
     const warnings=[];
     const leads=Math.max(0,finiteNumber(f.leads));
-    const conversionPct=Math.min(100,Math.max(0,finiteNumber(f.conversionPct)));
+    const conversionPctInput=finiteNumber(f.conversionPct);
+    const conversionPct=Math.min(100,Math.max(0,conversionPctInput));
     const averageOrderValue=Math.max(0,finiteNumber(f.averageOrderValue));
     const variableCostPerOrder=Math.max(0,finiteNumber(f.variableCostPerOrder));
     const fixedCostsExMarketing=Math.max(0,finiteNumber(f.fixedCostsExMarketing));
@@ -51,7 +52,7 @@
     const additionalOrders=Math.max(0,finiteNumber(f.additionalOrders));
     const periodMonths=Math.max(0,finiteNumber(f.periodMonths));
 
-    if(conversionPct>100) warnings.push("Конверсия ограничена 100%.");
+    if(conversionPctInput>100) warnings.push("Конверсия ограничена 100%.");
     if(variableCostPerOrder>averageOrderValue) warnings.push("Переменные затраты выше среднего чека: маржинальный вклад отрицательный.");
     if(newCustomers===0) warnings.push("CAC не рассчитывается: укажите число новых привлечённых клиентов.");
     if(periodMonths===0) warnings.push("Период расчёта должен быть больше нуля.");
