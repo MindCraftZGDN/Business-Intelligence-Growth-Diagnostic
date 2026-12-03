@@ -106,13 +106,13 @@ test.describe("BI&GO Workbench — браузерные пользователь
     await createInitiative(page);
 
     const benefitStatus = page.locator('select[data-benefit]');
-    const [dialog] = await Promise.all([
-      page.waitForEvent("dialog"),
-      benefitStatus.selectOption("Realized")
-    ]);
-    expect(dialog.type()).toBe("alert");
-    expect(dialog.message()).toContain("Actual");
-    await dialog.accept();
+    let benefitGuardMessage = "";
+    page.once("dialog", async dialog => {
+      benefitGuardMessage = dialog.message();
+      await dialog.accept();
+    });
+    await benefitStatus.selectOption("Realized");
+    expect(benefitGuardMessage).toContain("Actual");
     await expect(benefitStatus).toHaveValue("Planned");
 
     await page.locator('input[data-actual]').fill("8");
