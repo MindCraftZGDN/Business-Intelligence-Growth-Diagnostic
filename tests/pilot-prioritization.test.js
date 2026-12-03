@@ -113,6 +113,9 @@ test("CLI produces a report with both numerical ranking and decision log", () =>
     assert.match(markdown, /OP-101/);
     assert.match(markdown, /4\.20/);
     assert.match(markdown, /OP-102/);
+    assert.ok(markdown.includes("Evidence A/B/C/D"));
+    assert.ok(markdown.includes("Собственник P-001"));
+    assert.ok(markdown.includes("2026-01-15"));
     assert.match(markdown, /место \*\*2\*\*/);
     assert.match(markdown, /Заблокировано: критический риск/);
   } finally {
