@@ -52,6 +52,21 @@ node tools/report-pilot-prioritization.js \
 - [протокол калибровки](../docs/23-diagnostic-calibration-pilot-protocol.md);
 - компаратор `node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv evidence-register.csv report.md`.
 
+## Версионирование и целостность evidence pack
+
+[Генератор SHA-256 манифеста](../tools/pilot-evidence-manifest.js) помогает зафиксировать состав пакета и проверить, что после передачи файлы не изменились.
+
+```bash
+node tools/pilot-evidence-manifest.js create pack/evidence-manifest.json pack/E01.csv pack/E02.csv pack/facts.csv
+node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json
+```
+
+- Манифест записывает относительный путь, размер и SHA-256 каждого файла.
+- Содержимое файлов не копируется в манифест и не отправляется наружу.
+- Пути вне рабочей папки, символические ссылки, дубликаты и управляющие символы в путях отклоняются.
+- При изменении любого файла проверка завершается ошибкой; для изменений создаётся новая версия evidence pack.
+- Не помещайте реальные файлы или манифест реального клиента в публичный GitHub.
+
 ## Подготовка реального пилота
 
 - [Контрольные ворота реального пилота](REAL-PILOT-GATES.md)
