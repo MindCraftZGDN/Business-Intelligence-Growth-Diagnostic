@@ -268,7 +268,9 @@ Score не является ответом «что делать». Если с�
 
 Для проверки воспроизводимости opportunity score два оценщика независимо заполняют одну и ту же форму возможностей. Им передаются одинаковые определения возможностей, frozen evidence pack, реестр источников и версия шкал. Нельзя обсуждать баллы или менять описание возможности между отправкой форм A и B.
 
-Использовать отдельные копии [шаблона оценки возможностей](../pilots/templates/opportunity-prioritization-template.csv): `assessor-a-opportunities.csv` и `assessor-b-opportunities.csv`. У каждой стороны сохранять собственные баллы 1–5, все пять rationale, evidence grade A/B/C/D, source IDs, risk gate и ограничения. Набор `opportunity_id` в обеих формах должен полностью совпадать.
+Использовать отдельные копии [A/B-шаблона оценки возможностей](../pilots/templates/independent-opportunity-prioritization-template.csv): `assessor-a-opportunities.csv` и `assessor-b-opportunities.csv`. До заполнения каждый оценщик получает один и тот же frozen evidence pack и проверяет его через `node tools/pilot-evidence-manifest.js verify <manifest.json> <trusted-manifest-sha256>`. В каждой строке обеих форм указывается один и тот же 64-символьный `evidence_pack_sha256`, полученный от координатора после проверки манифеста. Компаратор требует корректный hash во всех строках формы и полное совпадение hash A/B.
+
+У каждой стороны сохранять собственные баллы 1–5, все пять rationale, evidence grade A/B/C/D, source IDs, risk gate и ограничения. Набор `opportunity_id` в обеих формах должен полностью совпадать. Если pack hash различается, сравнение останавливается до фасилитации: сначала нужно установить, какую версию evidence pack использовал каждый диагност.
 
 Сравнение:
 ```bash
