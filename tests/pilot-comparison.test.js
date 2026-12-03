@@ -3,12 +3,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const {
   AREA_IDS,
   AREA_LABELS,
   parseCsv,
   validateAssessment,
+  validateEvidenceRegister,
+  validateSourceReferences,
   compareAssessments,
   renderMarkdown
 } = require("../tools/compare-pilot-assessments.js");
@@ -123,6 +125,7 @@ test("CLI compares the synthetic forms and writes a Markdown report", () => {
       path.join(root, "tools/compare-pilot-assessments.js"),
       path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-a.csv"),
       path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-b.csv"),
+      path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
       output
     ], { cwd: root, stdio: "pipe" });
     const report = fs.readFileSync(output, "utf8");
@@ -164,5 +167,60 @@ test("Every synthetic fact and assessment source ID exists in the evidence regis
     for (const sourceId of String(row.source_id || row.source_ids || "").split(";").filter(Boolean)) {
       assert.ok(known.has(sourceId.trim()), "Unknown evidence source ID " + sourceId);
     }
+  }
+});
+
+
+test("Evidence register requires unique IDs and complete source metadata", () => {
+  const root = path.join(__dirname, "..");
+  const evidence = parseCsv(fs.readFileSync(
+    path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
+    "utf8"
+  ));
+  assert.deepEqual(validateEvidenceRegister(evidence), []);
+  const duplicate = [...evidence, { ...evidence[0] }];
+  assert.ok(validateEvidenceRegister(duplicate).some(error => error.includes("duplicate source_id")));
+});
+
+test("Evidence references in each assessor form must resolve to the register", () => {
+  const root = path.join(__dirname, "..");
+  const evidence = parseCsv(fs.readFileSync(
+    path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
+    "utf8"
+  ));
+  const assessor = parseCsv(fs.readFileSync(
+    path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-a.csv"),
+    "utf8"
+  ));
+  const validErrors = validateSourceReferences(assessor, evidence, "A");
+  assert.deepEqual(validErrors, []);
+  const invalid = assessor.map(row => ({ ...row }));
+  invalid[0].source_ids = "E999";
+  assert.ok(validateSourceReferences(invalid, evidence, "A").some(error => error.includes("unknown source_id E999")));
+});
+
+test("CLI rejects a rating that points to a missing evidence ID", () => {
+  const root = path.join(__dirname, "..");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bigo-evidence-"));
+  const badA = path.join(temporary, "assessor-a-bad.csv");
+  const output = path.join(temporary, "must-not-exist.md");
+  try {
+    const original = fs.readFileSync(
+      path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-a.csv"),
+      "utf8"
+    );
+    fs.writeFileSync(badA, original.replace("E01;E02", "E999"), "utf8");
+    const result = spawnSync(process.execPath, [
+      path.join(root, "tools/compare-pilot-assessments.js"),
+      badA,
+      path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-b.csv"),
+      path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
+      output
+    ], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /unknown source_id E999/);
+    assert.equal(fs.existsSync(output), false);
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
