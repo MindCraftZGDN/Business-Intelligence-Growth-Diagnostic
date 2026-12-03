@@ -178,8 +178,8 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 "use strict";
 if(!window.BigoCore){alert("Не найдено расчётное ядро bigo-core.js. Убедитесь, что оба файла находятся в одной папке.");return;}
 const Core=window.BigoCore;
-const STORAGE_KEY="bigo_workbench_alpha_v2";
-const LEGACY_KEY="bigo_workbench_alpha_v1";
+const STORAGE_KEY="bigo_workbench_alpha_v3";
+const LEGACY_KEYS=["bigo_workbench_alpha_v2","bigo_workbench_alpha_v1"];
 const defaults={
  diagnostic:Core.DIAGNOSTIC_AREAS.map(()=>({score:"",applicability:"Применима",evidence:"D — неизвестно",note:"",source:""})),
  finance:{...Core.DEFAULT_FINANCE,currency:"USD"},
@@ -192,7 +192,7 @@ function isObject(x){return !!x&&typeof x==="object"&&!Array.isArray(x);}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function el(id){return document.getElementById(id);}
 function number(v){return Core.finiteNumber(v,0);}
-function dateToday(){return new Date().toISOString().slice(0,10);}
+function dateToday(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
 function money(v,currency){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "нет данных";try{return new Intl.NumberFormat("ru-RU",{style:"currency",currency:currency||"USD",maximumFractionDigits:0}).format(Number(v));}catch(e){return Number(v).toLocaleString("ru-RU");}}
 function normalizeState(raw){
  const x=isObject(raw)?raw:{};
@@ -234,18 +234,24 @@ function normalizeState(raw){
    context:String(d.context||""),options:String(d.options||""),decision:String(d.decision||""),
    evidence:String(d.evidence||""),review:String(d.review||"")
  })): [];
- return {schemaVersion:2,diagnostic,finance,priorities,initiatives,decisions};
+ return {schemaVersion:3,diagnostic,finance,priorities,initiatives,decisions};
 }
 function loadState(){
  try{
   const current=localStorage.getItem(STORAGE_KEY);
   if(current){
    const parsed=JSON.parse(current);
-   if(parsed && parsed.schemaVersion>2)throw new Error("Локальная запись создана более новой версией Workbench.");
+   if(parsed && parsed.schemaVersion>3)throw new Error("Локальная запись создана более новой версией Workbench.");
    return normalizeState(parsed);
   }
-  const legacy=localStorage.getItem(LEGACY_KEY);
-  if(legacy)return normalizeState(JSON.parse(legacy));
+  for(const legacyKey of LEGACY_KEYS){
+   const legacy=localStorage.getItem(legacyKey);
+   if(legacy){
+    const parsedLegacy=JSON.parse(legacy);
+    if(parsedLegacy && parsedLegacy.schemaVersion>3)throw new Error("Локальная запись создана более новой версией Workbench.");
+    return normalizeState(parsedLegacy);
+   }
+  }
  }catch(e){
   try{
    const raw=localStorage.getItem(STORAGE_KEY)||localStorage.getItem(LEGACY_KEY)||"";
@@ -308,7 +314,7 @@ function renderFinance(){
   ["Окупаемость",r.paybackMonths===null?"не рассчитывается":r.paybackMonths.toFixed(1)+" мес."]
  ];
  el("finance-results").innerHTML=rows.map(x=>'<div class="metric"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join("")+
- '<div class="section-note"><strong>Ограничения:</strong> результат периода не равен EBITDA, чистой прибыли или денежному потоку. Break-even предполагает однородный продукт или взвешенный средний вклад и маркетинг как расход периода. ROI относится только к выбранному периоду и не заменяет NPV/IRR. Проверьте налоги, возвраты, скидки, комиссии и прочие затраты отдельно.</div>';
+ '<div class="section-note"><strong>Ограничения:</strong> результат периода не равен EBITDA, чистой прибыли или денежному потоку. Break-even предполагает однородный продукт или взвешенный средний вклад. ROI относится только к выбранному периоду и не заменяет NPV/IRR. Проверьте налоги, возвраты, скидки, комиссии и прочие затраты отдельно.</div><div class="section-note"><strong>Проверки входных данных:</strong><ul>'+r.warnings.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></div>';
 }
 for(const id of Object.values(financeFields))el(id).addEventListener("input",()=>{readFinance();save();renderFinance();});
 el("f-currency").addEventListener("change",()=>{readFinance();save();renderFinance();});
@@ -420,13 +426,13 @@ function download(name,content,type){
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-el("export-json").addEventListener("click",()=>download("bigo-backup-v2.json",JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
+el("export-json").addEventListener("click",()=>download("bigo-backup-v3.json",JSON.stringify({schemaVersion:3,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
 el("import-json").addEventListener("click",()=>el("import-file").click());
 el("import-file").addEventListener("change",async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  try{
   const obj=JSON.parse(await file.text()),candidate=obj.data||obj;
-  if(isObject(obj)&&Number(obj.schemaVersion)>2)throw new Error("Файл создан более новой версией BI&GO Workbench. Обновите инструмент перед импортом.");
+  if(isObject(obj)&&Number(obj.schemaVersion)>3)throw new Error("Файл создан более новой версией BI&GO Workbench. Обновите инструмент перед импортом.");
   if(!isObject(candidate)||!Array.isArray(candidate.diagnostic)||![8,9].includes(candidate.diagnostic.length)||!isObject(candidate.finance)||!Array.isArray(candidate.priorities)||!Array.isArray(candidate.initiatives))throw new Error("Формат файла не распознан.");
   const next=normalizeState(candidate);
   if(!confirm("Импорт заменит текущие локальные данные. Рекомендуется сначала экспортировать резервную копию. Продолжить?"))return;
@@ -435,14 +441,20 @@ el("import-file").addEventListener("change",async e=>{
  finally{e.target.value="";}
 });
 el("export-csv").addEventListener("click",()=>{
- const rows=[["Инициатива","Владелец реализации","Владелец выгоды","Стратегическая цель","Метрика","Baseline","Target","Actual","Срок","Бюджет","Статус внедрения","Статус выгоды"],
- ...state.initiatives.map(i=>[i.name,i.owner,i.benefitOwner,i.goal,i.metric,i.baseline,i.target,i.actual,i.due,i.budget,i.status,i.benefitStatus])];
- const csv=rows.map(row=>row.map(v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"').join(";")).join("\r\n");
- download("bigo-initiatives-v2.csv","\uFEFF"+csv,"text/csv;charset=utf-8");
+ const rows=[["Инициатива","Владелец реализации","Владелец выгоды","Стратегическая цель","Метрика","Baseline","Target","Actual","Источник Actual","Дата Actual","Срок","Бюджет","Статус внедрения","Статус выгоды"],
+ ...state.initiatives.map(i=>[i.name,i.owner,i.benefitOwner,i.goal,i.metric,i.baseline,i.target,i.actual,i.actualSource,i.actualDate,i.due,i.budget,i.status,i.benefitStatus])];
+ const csv=rows.map(row=>row.map(v=>{
+   let value=String(v==null?"":v);
+   if(typeof v==="string" && /^\\s*[=+@\\-\\t\\r]/.test(value))value="'"+value;
+   return '"'+value.replace(/"/g,'""')+'"';
+ }).join(";")).join("\\r\\n");
+ download("bigo-initiatives-v3.csv","\\uFEFF"+csv,"text/csv;charset=utf-8");
 });
 el("reset").addEventListener("click",()=>{
  if(!confirm("Удалить все локальные данные BI&GO Workbench в этом браузере? Сначала экспортируйте резервную копию."))return;
- state=normalizeState(defaults);save();renderAll();
+ state=normalizeState(defaults);
+ try{LEGACY_KEYS.forEach(key=>localStorage.removeItem(key));localStorage.removeItem("bigo_workbench_recovery_backup");}catch(e){}
+ save();renderAll();
 });
 fillScales();
 if(loadWarning){const n=document.createElement("div");n.className="notice";n.setAttribute("role","alert");n.textContent=loadWarning;document.querySelector("main").insertBefore(n,document.querySelector("main").firstChild);}
