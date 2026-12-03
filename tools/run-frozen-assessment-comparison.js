@@ -31,6 +31,17 @@ function findManifestFile(manifestResult, relativePath) {
   }) || null;
 }
 
+function safeMarkdownText(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replace(/\\r?\\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\\\/g, "\\\\")
+    .replace(/\\|/g, "\\\\|")
+    .replace(/([\\`*_{}\\[\\]()!#])/g, "\\\\$1");
+}
+
 function comparisonPreamble({
   mode,
   manifestHash,
@@ -47,7 +58,7 @@ function comparisonPreamble({
     "- Режим сравнения: " + mode,
     "- SHA-256 evidence manifest: " + manifestHash,
     "- SHA-256 custody register: " + custodyHash,
-    "- Проверенный evidence register: " + registerPath,
+    "- Проверенный evidence register: " + safeMarkdownText(registerPath),
     "- SHA-256 evidence register: " + registerHash,
     "- SHA-256 инструкции: " + instructionsHash,
     "- SHA-256 формы A: " + formAHash,
@@ -183,7 +194,7 @@ async function runFrozenComparison(options) {
     mode,
     custodyRegisterSha256: custodyResult.custodyRegisterSha256,
     evidenceManifestSha256: manifestResult.manifestSha256,
-    evidenceRegisterPath: pathKey(evidenceRegisterPath),
+    evidenceRegisterPath: registerEntry.path,
     evidenceRegisterSha256: evidenceHash,
     instructionsSha256: instructionsHash,
     assessorAFileSha256: formHashes.A,
@@ -193,7 +204,7 @@ async function runFrozenComparison(options) {
       mode,
       manifestHash: manifestResult.manifestSha256,
       custodyHash: custodyResult.custodyRegisterSha256,
-      registerPath: pathKey(evidenceRegisterPath),
+      registerPath: registerEntry.path,
       registerHash: evidenceHash,
       instructionsHash,
       formAHash: formHashes.A,
