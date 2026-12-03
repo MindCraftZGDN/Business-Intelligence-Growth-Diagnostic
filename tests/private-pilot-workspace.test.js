@@ -38,10 +38,12 @@ test("creates a private workspace outside the public repository from blank templ
         ""
       ].join("\n")
     );
-    assert.match(
-      fs.readFileSync(path.join(destination, "README.md"), "utf8"),
-      /не полноценная система разграничения доступа|не является.*контроль доступа/i
-    );
+    const workspaceReadme = fs.readFileSync(path.join(destination, "README.md"), "utf8");
+    assert.match(workspaceReadme, /не полноценная система разграничения доступа|не является.*контроль доступа/i);
+    assert.match(workspaceReadme, /```bash/);
+    assert.match(workspaceReadme, /```powershell/);
+    assert.match(workspaceReadme, /TRUSTED_MANIFEST_SHA256/);
+    assert.match(workspaceReadme, /BIGO_REPO/);
 
     const evidenceRegister = fs.readFileSync(
       path.join(destination, "pack/evidence-register.csv"), "utf8"
@@ -84,6 +86,41 @@ test("creates a private workspace outside the public repository from blank templ
         assert.equal(fs.statSync(path.join(destination, relative)).mode & 0o777, 0o600);
       }
     }
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("the generated gitignore ignores private files but leaves only the root README visible", () => {
+  const parent = makeParent();
+  const destination = path.join(parent, "gitignore-check");
+  try {
+    createWorkspace(destination, { repoRoot: ROOT });
+    const init = spawnSync("git", ["init", "--quiet"], { cwd: destination, encoding: "utf8" });
+    if (init.error) {
+      return;
+    }
+    assert.equal(init.status, 0, init.stderr);
+    const privateFile = spawnSync(
+      "git", ["check-ignore", "--quiet", "admin/assessment-custody.csv"],
+      { cwd: destination, encoding: "utf8" }
+    );
+    assert.equal(privateFile.status, 0, privateFile.stderr);
+    const privatePack = spawnSync(
+      "git", ["check-ignore", "--quiet", "pack/evidence-register.csv"],
+      { cwd: destination, encoding: "utf8" }
+    );
+    assert.equal(privatePack.status, 0, privatePack.stderr);
+    const privateReport = spawnSync(
+      "git", ["check-ignore", "--quiet", "reports/diagnostic-comparison.md"],
+      { cwd: destination, encoding: "utf8" }
+    );
+    assert.equal(privateReport.status, 0, privateReport.stderr);
+    const readme = spawnSync(
+      "git", ["check-ignore", "--quiet", "README.md"],
+      { cwd: destination, encoding: "utf8" }
+    );
+    assert.equal(readme.status, 1);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }
