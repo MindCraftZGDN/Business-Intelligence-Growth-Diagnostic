@@ -239,6 +239,7 @@ function normalizeState(raw){
    periodMonths:number(pick(f.periodMonths,f.period,"periodMonths")),
    currency:["USD","RUB","EUR","KZT","GBP"].includes(f.currency)?f.currency:"USD"
  };
+ const optionalNumber=value=>value===undefined || value===null || value===""?"":number(value);
  const priorities=Array.isArray(x.priorities)?x.priorities.filter(isObject).map(p=>({
    id:String(p.id||makeId()),name:String(p.name||""),owner:String(p.owner||""),source:String(p.source||""),
    risk:String(p.risk||""),impact:optionalNumber(p.impact),
@@ -248,7 +249,6 @@ function normalizeState(raw){
    riskGate:["Не оценён","Нет критического риска","Критический риск"].includes(p.riskGate)?p.riskGate:"Не оценён",
    decision:String(p.decision||"Исследовать")
  })): [];
- const optionalNumber=value=>value===undefined || value===null || value===""?"":number(value);
  const initiatives=Array.isArray(x.initiatives)?x.initiatives.filter(isObject).map(i=>({
    id:String(i.id||makeId()),name:String(i.name||""),owner:String(i.owner||""),benefitOwner:String(i.benefitOwner||""),
    goal:String(i.goal||""),metric:String(i.metric||""),baseline:i.baseline==null?"":String(i.baseline),target:i.target==null?"":String(i.target),
