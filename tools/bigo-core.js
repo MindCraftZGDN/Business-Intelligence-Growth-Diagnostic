@@ -78,8 +78,10 @@
       return {valid:false,errors:["Корневой элемент JSON должен быть объектом."],warnings,counts:null,data:null,schemaVersion:null};
     }
 
-    const candidate=isRecord(input.data)?input.data:input;
-    const declaredVersions=[input.schemaVersion,candidate.schemaVersion].filter(value=>value!==undefined);
+    const candidate=input.data!==undefined?input.data:input;
+    if(input.data!==undefined && !isRecord(input.data)) errors.push("data: ожидается объект данных.");
+    const candidateVersion=isRecord(candidate)?candidate.schemaVersion:undefined;
+    const declaredVersions=[input.schemaVersion,candidateVersion].filter(value=>value!==undefined);
     let schemaVersion=1;
     if(declaredVersions.length){
       const normalized=declaredVersions.map(Number);
@@ -160,7 +162,7 @@
         "investment","additionalFixedPerPeriod","extraFixed","additionalOrders","extraOrders","periodMonths","period"
       ];
       numericKeys.forEach(key=>checkNumeric(candidate.finance[key],"finance."+key));
-      if(candidate.finance.currency!==undefined &&
+      if(candidate.finance.currency!==undefined && candidate.finance.currency!==null && candidate.finance.currency!=="" &&
         !["USD","RUB","EUR","KZT","GBP"].includes(candidate.finance.currency)){
         errors.push("finance.currency: неподдерживаемая валюта.");
       }
