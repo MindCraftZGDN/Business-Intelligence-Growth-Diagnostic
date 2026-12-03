@@ -203,7 +203,7 @@ test("CLI creates and verifies a manifest, then fails verification after tamperi
 
     fs.writeFileSync(path.join(root, "pack/source.csv"), "tampered", "utf8");
     const failed = spawnSync(process.execPath, [
-      script, "verify", manifest
+      script, "verify", manifest, trustedHash
     ], { cwd: root, encoding: "utf8" });
     assert.equal(failed.status, 1);
     assert.match(failed.stdout, /FAIL pack\/source.csv/);
