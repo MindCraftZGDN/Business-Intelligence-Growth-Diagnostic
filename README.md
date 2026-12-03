@@ -59,6 +59,7 @@ BI&GO не является готовым программным продукт
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
 - [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
 - [Совместимость, доступность, мобильный режим и шифрование резервных копий](docs/21-browser-accessibility-and-recovery.md)
+- [Модель угроз и проект защиты локальных данных](docs/22-local-data-threat-model-and-session-lock-design.md) — архитектурный проект, не реализовано
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
