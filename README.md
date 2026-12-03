@@ -64,6 +64,8 @@ BI&GO не является готовым программным продукт
 - [Компаратор независимых оценок](tools/compare-pilot-assessments.js) — требует две формы и реестр доказательств.
 - [Калибровка приоритизации возможностей](docs/24-prioritization-calibration-and-pilot.md)
 - [Компаратор синтетической приоритизации](tools/report-pilot-prioritization.js)
+- [Компаратор двух независимых приоритизационных оценок](tools/compare-pilot-prioritization.js)
+- [Тесты двойной приоритизации](tests/pilot-prioritization-comparison.test.js)
 - [Тесты приоритизации](tests/pilot-prioritization.test.js)
 - [Манифест состава evidence pack и SHA-256](tools/pilot-evidence-manifest.js)
 - [Тесты манифеста evidence pack](tests/pilot-evidence-manifest.test.js)
