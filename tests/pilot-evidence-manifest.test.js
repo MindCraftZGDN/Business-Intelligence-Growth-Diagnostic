@@ -187,3 +187,17 @@ test("CLI creates and verifies a manifest, then fails verification after tamperi
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("writeManifest rejects an invalid manifest schema", () => {
+  const root = makeTempRoot();
+  try {
+    assert.throws(
+      () => writeManifest(root, "invalid.json", { schemaVersion: 99, files: [] }),
+      /Нельзя записать некорректный манифест/
+    );
+    assert.equal(fs.existsSync(path.join(root, "invalid.json")), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
