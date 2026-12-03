@@ -233,6 +233,10 @@ async function verifyManifest(root, manifestRelativePath) {
 }
 
 function writeManifest(root, relativePath, manifest) {
+  const errors = validateManifest(manifest);
+  if (errors.length) {
+    throw new Error("Нельзя записать некорректный манифест:\n- " + errors.join("\n- "));
+  }
   const outputPath = safeResolve(root, relativePath, { mustExist: false });
   const content = JSON.stringify(manifest, null, 2) + "\n";
   fs.writeFileSync(outputPath, content, { encoding: "utf8", flag: "wx" });
