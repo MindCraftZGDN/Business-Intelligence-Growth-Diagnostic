@@ -67,9 +67,9 @@ jobs:
       - name: Установить браузер и системные зависимости
         run: |
           if [ "${{ matrix.browser }}" = "chromium" ]; then
-            npx playwright install --with-deps --only-shell chromium
+            npx playwright install --only-shell chromium
           else
-            npx playwright install --with-deps "${{ matrix.browser }}"
+            npx playwright install "${{ matrix.browser }}"
           fi
 
       - name: Выполнить браузерные сценарии и аудит доступности
