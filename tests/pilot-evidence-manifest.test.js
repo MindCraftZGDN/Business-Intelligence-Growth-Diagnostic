@@ -4,8 +4,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const {
   createManifest,
+  hashFile,
   verifyManifest,
   writeManifest
 } = require("../tools/pilot-evidence-manifest.js");
@@ -200,4 +202,82 @@ test("writeManifest rejects an invalid manifest schema", () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("file hashing uses the expected SHA-256 and byte count", async () => {
+  const root = makeTempRoot();
+  try {
+    const file = writeFile(root, "source.csv", "evidence-данные");
+    const result = await hashFile(file);
+    assert.equal(result.sizeBytes, Buffer.byteLength("evidence-данные"));
+    assert.equal(
+      result.sha256,
+      crypto.createHash("sha256").update("evidence-данные").digest("hex")
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("manifest cannot include itself, including case-only path aliases", async () => {
+  const root = makeTempRoot();
+  try {
+    await assert.rejects(
+      createManifest(root, "evidence-manifest.json", ["evidence-manifest.json"]),
+      /Сам манифест нельзя включать/
+    );
+    await assert.rejects(
+      createManifest(root, "evidence-manifest.json", ["EVIDENCE-MANIFEST.JSON"]),
+      /Сам манифест нельзя включать/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("manifest rejects path collisions that differ only by case", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "Evidence.csv", "one");
+    writeFile(root, "evidence.csv", "two");
+    await assert.rejects(
+      createManifest(root, "manifest.json", ["Evidence.csv", "evidence.csv"]),
+      /конфликтующий по регистру путь/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verification rejects a manifest that lists itself", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "manifest.json", JSON.stringify({
+      schemaVersion: 1,
+      hashAlgorithm: "SHA-256",
+      createdAt: new Date().toISOString(),
+      files: [{
+        path: "MANIFEST.JSON",
+        sizeBytes: 1,
+        sha256: "a".repeat(64)
+      }]
+    }));
+    const result = await verifyManifest(root, "manifest.json");
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("манифест не может включать сам себя")));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("manifest creation time must use the generated UTC ISO format", () => {
+  const { validateManifest } = require("../tools/pilot-evidence-manifest.js");
+  const invalid = {
+    schemaVersion: 1,
+    hashAlgorithm: "SHA-256",
+    createdAt: "2026-12-03",
+    files: [{ path: "source.csv", sizeBytes: 0, sha256: "a".repeat(64) }]
+  };
+  assert.ok(validateManifest(invalid).some(error => error.includes("ISO 8601 в UTC")));
 });
