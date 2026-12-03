@@ -225,7 +225,7 @@ function normalizeState(raw){
  })): [];
  const initiatives=Array.isArray(x.initiatives)?x.initiatives.filter(isObject).map(i=>({
    id:String(i.id||makeId()),name:String(i.name||""),owner:String(i.owner||""),benefitOwner:String(i.benefitOwner||""),
-   goal:String(i.goal||""),metric:String(i.metric||""),baseline:String(i.baseline||""),target:String(i.target||""),
+   goal:String(i.goal||""),metric:String(i.metric||""),baseline:i.baseline==null?"":String(i.baseline),target:i.target==null?"":String(i.target),
    actual:i.actual==null?"":String(i.actual),actualSource:String(i.actualSource||""),actualDate:String(i.actualDate||""),due:String(i.due||""),budget:number(i.budget),status:String(i.status||"Запланировано"),
    benefitStatus:String(i.benefitStatus||"Planned")
  })): [];
@@ -237,27 +237,23 @@ function normalizeState(raw){
  return {schemaVersion:3,diagnostic,finance,priorities,initiatives,decisions};
 }
 function loadState(){
- try{
-  const current=localStorage.getItem(STORAGE_KEY);
-  if(current){
-   const parsed=JSON.parse(current);
+ const keys=[STORAGE_KEY,...LEGACY_KEYS];
+ for(const key of keys){
+  let raw="";
+  try{raw=localStorage.getItem(key)||"";}catch(e){
+   loadWarning="Браузер не разрешил чтение локального хранилища. Используется временный пустой профиль; экспорт может быть недоступен.";
+   return normalizeState(defaults);
+  }
+  if(!raw)continue;
+  try{
+   const parsed=JSON.parse(raw);
    if(parsed && parsed.schemaVersion>3)throw new Error("Локальная запись создана более новой версией Workbench.");
    return normalizeState(parsed);
+  }catch(e){
+   try{localStorage.setItem("bigo_workbench_recovery_backup_"+key,raw);}catch(backupError){}
+   loadWarning="Не удалось прочитать локальную запись "+key+". Её исходный текст сохранён в резервном ключе bigo_workbench_recovery_backup_"+key+". Проверьте резервную копию до продолжения работы.";
+   return normalizeState(defaults);
   }
-  for(const legacyKey of LEGACY_KEYS){
-   const legacy=localStorage.getItem(legacyKey);
-   if(legacy){
-    const parsedLegacy=JSON.parse(legacy);
-    if(parsedLegacy && parsedLegacy.schemaVersion>3)throw new Error("Локальная запись создана более новой версией Workbench.");
-    return normalizeState(parsedLegacy);
-   }
-  }
- }catch(e){
-  try{
-   const raw=localStorage.getItem(STORAGE_KEY)||localStorage.getItem(LEGACY_KEY)||"";
-   if(raw)localStorage.setItem("bigo_workbench_recovery_backup",raw);
-  }catch(backupError){}
-  loadWarning="Обнаружена повреждённая или несовместимая локальная запись. Копия сохранена в localStorage под ключом bigo_workbench_recovery_backup. Начат пустой профиль; экспортируйте его только после проверки резервной копии.";
  }
  return normalizeState(defaults);
 }
@@ -436,7 +432,7 @@ el("import-file").addEventListener("change",async e=>{
   if(!isObject(candidate)||!Array.isArray(candidate.diagnostic)||![8,9].includes(candidate.diagnostic.length)||!isObject(candidate.finance)||!Array.isArray(candidate.priorities)||!Array.isArray(candidate.initiatives))throw new Error("Формат файла не распознан.");
   const next=normalizeState(candidate);
   if(!confirm("Импорт заменит текущие локальные данные. Рекомендуется сначала экспортировать резервную копию. Продолжить?"))return;
-  state=next;save();renderAll();alert("Данные импортированы и приведены к схеме v2.");
+  state=next;save();renderAll();alert("Данные импортированы и приведены к схеме v3.");
  }catch(err){alert("Не удалось импортировать JSON: "+err.message);}
  finally{e.target.value="";}
 });
@@ -445,10 +441,10 @@ el("export-csv").addEventListener("click",()=>{
  ...state.initiatives.map(i=>[i.name,i.owner,i.benefitOwner,i.goal,i.metric,i.baseline,i.target,i.actual,i.actualSource,i.actualDate,i.due,i.budget,i.status,i.benefitStatus])];
  const csv=rows.map(row=>row.map(v=>{
    let value=String(v==null?"":v);
-   if(typeof v==="string" && /^\\s*[=+@\\-\\t\\r]/.test(value))value="'"+value;
+   if(typeof v==="string" && /^\s*[=+@\- \t\r]/.test(value))value="'"+value;
    return '"'+value.replace(/"/g,'""')+'"';
- }).join(";")).join("\\r\\n");
- download("bigo-initiatives-v3.csv","\\uFEFF"+csv,"text/csv;charset=utf-8");
+ }).join(";")).join("\r\n");
+ download("bigo-initiatives-v3.csv","\uFEFF"+csv,"text/csv;charset=utf-8");
 });
 el("reset").addEventListener("click",()=>{
  if(!confirm("Удалить все локальные данные BI&GO Workbench в этом браузере? Сначала экспортируйте резервную копию."))return;
