@@ -1,0 +1,39 @@
+fact_id,period,metric,value,unit,source_id,definition,limitation
+F01,2025,CRM records,14220,records,E05,Все записи о входящих обращениях,Содержит дубли
+F02,2025,Duplicate record share,14,percent,E05,"Доля записей, распознанных как дубли",Алгоритм дедупликации не идеален
+F03,2025,Contacted within one business hour,61,percent,E05,Доля уникальных обращений с доступной временной отметкой,Не все источники имеют timestamp
+F04,2025,Qualified leads,8640,leads,E05,Квалифицированные обращения по CRM-правилу,Правило квалификации менялось
+F05,2025,Appointments booked,7680,appointments,E06,Созданные записи на выезд,Отмена/no-show учитываются отдельно
+F06,2025,Completed appointments,6240,appointments,E06,Статус attended/completed,Не равен числу уникальных клиентов
+F07,2025,Cancelled appointments,860,appointments,E06,Статус cancelled,Не все причины заполнены
+F08,2025,No-show appointments,580,appointments,E06,Статус no-show,Часть причин отсутствует
+F09,2025,Repeat customer share,27,percent,E06,Доля завершённых заказов от повторных клиентов по текущему customer ID,ID содержит дубли
+F10,2025,Available technician hours,29600,hours,E07,Доступные часы специалистов по таблице мощности,Не включает все возможные ограничения
+F11,2025,On-site service hours,18720,hours,E07,Зарегистрированное время работы на объекте,Не включает travel/wait/admin
+F12,2025,On-site utilization,63.2,percent,E07,On-site hours / available hours,Не эквивалент полной загрузке времени специалиста
+F13,2025,Net revenue,2840000,USD,E03,Годовая управленческая выручка после кредит-нот по принятой внутренней методике,P&L не аудирован
+F14,2025,Direct costs,1170000,USD,E03,Прямые затраты по управленческому P&L,18% заказов без полной аллокации
+F15,2025,Operating expenses,1425000,USD,E03,Операционные расходы по управленческому P&L,Часть расходов требует дополнительной классификации
+F16,2025,Operating result,245000,USD,E03,Net revenue less direct costs and operating expenses,Не равен чистой прибыли или свободному денежному потоку
+F17,2025,Operating cash flow,92000,USD,E04,Денежный поток от операционной деятельности по синтетической сверке,Период признания и оплаты различается
+F18,2025,Days sales outstanding,68,days,E04,Расчётная оборачиваемость дебиторской задолженности,Не заменяет aging by segment
+F19,2025-12-31,AR over 90 days,13,percent,E04,Доля AR старше 90 дней,Методика и отсечение должны быть проверены
+F20,2025,Repair service mix,61,percent,E13,Доля заказов ремонта,Не доля валовой прибыли
+F21,2025,Planned maintenance service mix,26,percent,E13,Доля заказов планового обслуживания,Не доля валовой прибыли
+F22,2025,Installation service mix,13,percent,E13,Доля заказов установки,Не доля валовой прибыли
+F23,2025,First-time-fix,71,percent,E08,Результат аудита 420 заказов,"Выборка, а не полный массив"
+F24,2025,Rework coded subset,9,percent,E08,Доля повторных выездов среди записей с заполненным кодом,Полнота кодирования не подтверждена
+F25,2025,Complaints rate,8.5,per 100 completed jobs,E08,Жалобы на 100 завершённых заказов,Канал жалоб может быть неполным
+F26,2025,Customer satisfaction,4.2,score of 5,E08,"Средний балл добровольного опроса, n=96",Не случайная выборка
+F27,2025,Technician turnover,28,percent,E09,Годовая текучесть выездных специалистов,Требуется сверка знаменателя и seasonal hires
+F28,2025,Average vacancy fill time,48,days,E09,Среднее время закрытия вакансии,Не разделено по специализациям
+F29,2025-12-31,MFA coverage,70,percent,E10,Доля учётных записей с MFA,Основано на ручной инвентаризации
+F30,2025,Safety checklist coverage,60,percent,E11,Доля завершённых работ с заполненным чек-листом,"Неизвестно, одинаково ли определяется обязательность"
+F31,2025,Near-miss recorded,11,events,E11,Количество записанных near-miss событий,Неполный журнал; отчётность может быть неполной
+F32,2025,Near-miss closed,6,events,E11,Количество закрытых событий из зарегистрированных,Нет доказательств качества корректирующих действий
+F33,2025-12-31,Current contractor certificates,26/28,certificates,E11,Количество подтверждённых актуальных сертификатов,Два требуют проверки; юридическую оценку не заменяет
+F34,2025,Regional demand growth estimate,3,percent,E12,Оценка внешнего обзора,Внешняя методика не проверена
+F35,2025,Competitor sample size,15,companies,E12,Публичная выборка для сравнения цен,Convenience sample
+F36,2025,Competitor price gap,8-12,percent lower,E12,Медиана публичной цены выборки относительно P-001,Не учтён состав работ/качество/сервис
+F37,2025,Actions without owner,70,percent,E02,Доля строк действий без ответственного,Основано на доступных протоколах
+F38,2025,Meetings with minutes,4/11,meetings,E02,Число встреч с доступными протоколами,Недостающие протоколы могли существовать вне пакета
