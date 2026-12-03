@@ -65,7 +65,12 @@ jobs:
         run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
 
       - name: Установить браузер и системные зависимости
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        run: |
+          if [ "${{ matrix.browser }}" = "chromium" ]; then
+            npx playwright install --with-deps --only-shell chromium
+          else
+            npx playwright install --with-deps "${{ matrix.browser }}"
+          fi
 
       - name: Выполнить браузерные сценарии и аудит доступности
         env:
