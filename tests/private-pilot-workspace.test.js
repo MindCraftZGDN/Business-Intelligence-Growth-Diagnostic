@@ -33,7 +33,7 @@ test("creates a private workspace outside the public repository from blank templ
     );
     assert.match(
       fs.readFileSync(path.join(destination, "README.md"), "utf8"),
-      /не является.*системой разграничения доступа|не является.*контроль доступа/i
+      /не полноценная система разграничения доступа|не является.*контроль доступа/i
     );
 
     const evidenceRegister = fs.readFileSync(
