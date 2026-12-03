@@ -94,7 +94,10 @@
       }
     }
     if(schemaVersion>4) errors.push("Файл создан более новой версией BI&GO Workbench. Обновите инструмент перед импортом.");
-    if(!isRecord(candidate)) errors.push("Блок data должен быть объектом.");
+    if(!isRecord(candidate)){
+      errors.push("Блок data должен быть объектом.");
+      return {valid:false,errors,warnings,counts:null,schemaVersion,data:null};
+    }
 
     const checkNumeric=(value,label)=>{
       if(value===undefined || value===null || value==="") return;
