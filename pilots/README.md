@@ -25,6 +25,8 @@
 - [якоря приоритизации](../docs/24-prioritization-calibration-and-pilot.md);
 - [кандидатов возможностей](synthetic-case-p001/prioritization/opportunities.csv);
 - [имитационный журнал решений](synthetic-case-p001/prioritization/owner-decisions.csv);
+- [шаблон оценки возможностей](templates/opportunity-prioritization-template.csv);
+- [шаблон журнала решений](templates/owner-decision-log-template.csv);
 - [результат dry-run](synthetic-case-p001/prioritization/dry-run-report.md).
 
 Команда:
