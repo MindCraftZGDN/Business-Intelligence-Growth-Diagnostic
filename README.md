@@ -65,6 +65,7 @@ BI&GO не является готовым программным продукт
 - [Калибровка приоритизации возможностей](docs/24-prioritization-calibration-and-pilot.md)
 - [Компаратор синтетической приоритизации](tools/report-pilot-prioritization.js)
 - [Компаратор двух независимых приоритизационных оценок](tools/compare-pilot-prioritization.js)
+- [A/B-шаблон приоритизации с frozen evidence pack SHA-256](pilots/templates/independent-opportunity-prioritization-template.csv)
 - [Тесты двойной приоритизации](tests/pilot-prioritization-comparison.test.js)
 - [Тесты приоритизации](tests/pilot-prioritization.test.js)
 - [Манифест состава evidence pack и SHA-256](tools/pilot-evidence-manifest.js)
