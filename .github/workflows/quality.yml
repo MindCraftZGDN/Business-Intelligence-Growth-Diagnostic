@@ -64,6 +64,28 @@ jobs:
       - name: Установить закреплённые инструменты тестирования
         run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
 
+      - name: Установить системные зависимости WebKit
+        if: matrix.browser == 'webkit'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-1 \
+            libgraphene-1.0-0 \
+            libevent-2.1-7t64 \
+            libopus0 \
+            libgstreamer-plugins-base1.0-0 \
+            libgstreamer-gl1.0-0 \
+            libgstreamer-plugins-bad1.0-0 \
+            libavif16 \
+            libharfbuzz-icu0 \
+            libsoup-3.0-0 \
+            libwayland-server0 \
+            libmanette-0.2-0 \
+            libsecret-1-0 \
+            libhyphen0 \
+            libgles2 \
+            gstreamer1.0-libav
+
       - name: Установить browser binaries
         run: |
           if [ "${{ matrix.browser }}" = "chromium" ]; then
