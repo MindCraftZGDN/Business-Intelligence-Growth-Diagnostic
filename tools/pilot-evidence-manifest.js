@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 
 const MANIFEST_SCHEMA_VERSION = 1;
 const HASH_ALGORITHM = "SHA-256";
+const MAX_MANIFEST_SIZE_BYTES = 10 * 1024 * 1024;
 
 function normalizeRelativePath(value) {
   if (typeof value !== "string") {
@@ -124,6 +125,42 @@ async function hashFile(filePath) {
   }
 }
 
+async function readStableFile(filePath) {
+  const pathStat = fs.lstatSync(filePath, { bigint: true });
+  if (pathStat.isSymbolicLink() || !pathStat.isFile()) {
+    throw new Error("Для чтения разрешены только обычные файлы: " + filePath);
+  }
+
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  const handle = await fs.promises.open(filePath, flags);
+  try {
+    const before = await handle.stat({ bigint: true });
+    if (!before.isFile() || before.dev !== pathStat.dev || before.ino !== pathStat.ino) {
+      throw new Error("Файл был подменён между проверкой пути и открытием: " + filePath);
+    }
+    if (before.size > BigInt(MAX_MANIFEST_SIZE_BYTES)) {
+      throw new Error("Манифест превышает допустимый размер 10 MiB.");
+    }
+
+    const content = await handle.readFile();
+    const after = await handle.stat({ bigint: true });
+    const changedDuringRead =
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.size !== after.size ||
+      before.mtimeNs !== after.mtimeNs ||
+      before.ctimeNs !== after.ctimeNs ||
+      BigInt(content.length) !== after.size;
+
+    if (changedDuringRead) {
+      throw new Error("Файл изменился во время чтения: " + filePath);
+    }
+    return content;
+  } finally {
+    await handle.close();
+  }
+}
+
 function manifestPathKey(relativePath) {
   return normalizeRelativePath(relativePath).join("/").normalize("NFC").toLowerCase();
 }
@@ -236,14 +273,40 @@ async function createManifest(root, manifestRelativePath, inputPaths) {
   return manifest;
 }
 
-async function verifyManifest(root, manifestRelativePath) {
+async function verifyManifest(root, manifestRelativePath, expectedManifestSha256 = null) {
   const manifestPath = safeResolve(root, manifestRelativePath);
-  let manifest;
-
+  let rawManifest;
   try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    rawManifest = await readStableFile(manifestPath);
   } catch (error) {
-    throw new Error("Не удалось прочитать JSON-манифест: " + error.message);
+    throw new Error("Не удалось безопасно прочитать JSON-манифест: " + error.message);
+  }
+
+  const manifestSha256 = crypto.createHash("sha256").update(rawManifest).digest("hex");
+  if (expectedManifestSha256 !== null) {
+    if (typeof expectedManifestSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(expectedManifestSha256)) {
+      return {
+        ok: false,
+        errors: ["Ожидаемый SHA-256 манифеста должен содержать 64 шестнадцатеричных символа."],
+        results: [],
+        manifestSha256
+      };
+    }
+    if (manifestSha256 !== expectedManifestSha256.toLowerCase()) {
+      return {
+        ok: false,
+        errors: ["SHA-256 манифеста не совпадает с доверенным значением."],
+        results: [],
+        manifestSha256
+      };
+    }
+  }
+
+  let manifest;
+  try {
+    manifest = JSON.parse(rawManifest.toString("utf8"));
+  } catch (error) {
+    throw new Error("Не удалось разобрать JSON-манифест: " + error.message);
   }
 
   const errors = validateManifest(manifest, manifestRelativePath);
@@ -251,7 +314,8 @@ async function verifyManifest(root, manifestRelativePath) {
     return {
       ok: false,
       errors,
-      results: []
+      results: [],
+      manifestSha256
     };
   }
 
@@ -282,7 +346,8 @@ async function verifyManifest(root, manifestRelativePath) {
   return {
     ok: results.every(result => result.ok),
     errors: [],
-    results
+    results,
+    manifestSha256
   };
 }
 
@@ -293,6 +358,9 @@ function writeManifest(root, relativePath, manifest) {
   }
   const outputPath = safeResolve(root, relativePath, { mustExist: false });
   const content = JSON.stringify(manifest, null, 2) + "\n";
+  if (Buffer.byteLength(content, "utf8") > MAX_MANIFEST_SIZE_BYTES) {
+    throw new Error("Манифест превышает допустимый размер 10 MiB.");
+  }
   fs.writeFileSync(outputPath, content, { encoding: "utf8", flag: "wx" });
   return outputPath;
 }
@@ -310,26 +378,30 @@ async function main(argv = process.argv.slice(2)) {
       const [manifestPath, ...inputPaths] = args;
       const manifest = await createManifest(root, manifestPath, inputPaths);
       const outputPath = writeManifest(root, manifestPath, manifest);
+      const manifestIntegrity = await hashFile(outputPath);
       console.log("Манифест создан: " + path.relative(root, outputPath) +
-        " (" + manifest.files.length + " файлов, SHA-256). Содержимое файлов не копировалось.");
+        " (" + manifest.files.length + " файлов).");
+      console.log("SHA-256 манифеста: " + manifestIntegrity.sha256);
+      console.log("Содержимое исходных файлов не копировалось.");
       return 0;
     }
 
     if (command === "verify") {
-      if (args.length !== 1) {
-        console.error("Использование: node tools/pilot-evidence-manifest.js verify <manifest.json>");
+      if (args.length < 1 || args.length > 2) {
+        console.error("Использование: node tools/pilot-evidence-manifest.js verify <manifest.json> [trusted-manifest-sha256]");
         return 2;
       }
-      const result = await verifyManifest(root, args[0]);
+      const result = await verifyManifest(root, args[0], args[1] || null);
       for (const item of result.results) {
         console.log((item.ok ? "OK  " : "FAIL") + " " + item.path);
       }
+      if (result.manifestSha256) console.log("SHA-256 манифеста: " + result.manifestSha256);
       for (const error of result.errors) console.error(error);
       if (!result.ok) {
         console.error("Проверка evidence pack не пройдена.");
         return 1;
       }
-      console.log("Evidence pack подтверждён: все размеры и SHA-256 совпадают.");
+      console.log("Evidence pack подтверждён: доверенный hash манифеста и все размеры/SHA-256 совпадают.");
       return 0;
     }
 
