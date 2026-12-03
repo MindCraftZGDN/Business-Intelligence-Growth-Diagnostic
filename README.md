@@ -49,6 +49,9 @@ BI&GO не является готовым программным продукт
 - [Управление бизнес-выгодами](docs/14-benefits-realization.md)
 - [Качество Workbench и управление данными](docs/16-product-quality-and-data-governance.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип
+- [Расчётное ядро](tools/bigo-core.js)
+- [Регрессионные тесты](tests/core.test.js)
+- [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
 - [Табличные шаблоны и словарь KPI](docs/12-data-templates.md)
