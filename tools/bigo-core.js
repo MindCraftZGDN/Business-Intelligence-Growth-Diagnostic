@@ -100,9 +100,12 @@
   }
 
   function calculateFinance(raw){
-    const f={...DEFAULT_FINANCE,...(raw&&typeof raw==="object"?raw:{})};
+    const source=raw&&typeof raw==="object"?raw:{};
+    const f={...DEFAULT_FINANCE,...source};
     const warnings=[];
-    const rawAcquisition=f.acquisitionCosts!==undefined?f.acquisitionCosts:f.marketingSpend;
+    const rawAcquisition=Object.prototype.hasOwnProperty.call(source,"acquisitionCosts")
+      ?source.acquisitionCosts
+      :(Object.prototype.hasOwnProperty.call(source,"marketingSpend")?source.marketingSpend:f.acquisitionCosts);
     const rawInputs={
       leads:f.leads,conversionPct:f.conversionPct,averageOrderValue:f.averageOrderValue,
       variableCostPerOrder:f.variableCostPerOrder,fixedCostsExMarketing:f.fixedCostsExMarketing,
