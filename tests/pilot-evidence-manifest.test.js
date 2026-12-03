@@ -352,3 +352,29 @@ test("verification checks the trusted manifest hash against the exact parsed byt
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("manifest rejects Windows-only invalid characters, trailing aliases and device names", async () => {
+  const root = makeTempRoot();
+  try {
+    const invalidNames = [
+      "bad?.csv",
+      "bad:name.csv",
+      "trailing.",
+      "trailing ",
+      "CON.txt",
+      "NUL.csv",
+      "COM1.log",
+      "LPT9.csv",
+      "CONIN$"
+    ];
+    for (const name of invalidNames) {
+      await assert.rejects(
+        createManifest(root, "manifest.json", [name]),
+        /Windows|точкой или пробелом/
+      );
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
