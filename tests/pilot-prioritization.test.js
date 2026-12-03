@@ -71,7 +71,7 @@ test("synthetic owner decision can legitimately differ from model rank", () => {
   assert.equal(arCandidate.model_rank, 2);
   assert.equal(arCandidate.decisionRecord.owner_priority, "1");
   assert.ok(crmCandidate.score > arCandidate.score);
-  const markdown = renderMarkdown(report);
+  const markdown = renderMarkdown(report, { synthetic: true });
   assert.ok(markdown.includes("owner_priority=1"));
   assert.ok(markdown.includes("разница с лидером 0.20"));
   assert.match(markdown, /не является реальным управленческим решением/);
@@ -110,7 +110,8 @@ test("CLI produces a report with both numerical ranking and decision log", () =>
       path.join(root, "pilots/synthetic-case-p001/prioritization/opportunities.csv"),
       path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
       path.join(root, "pilots/synthetic-case-p001/prioritization/owner-decisions.csv"),
-      output
+      output,
+      "--synthetic"
     ], { cwd: root, stdio: "pipe" });
     const markdown = fs.readFileSync(output, "utf8");
     assert.match(markdown, /OP-101/);
@@ -197,4 +198,41 @@ test("real-pilot CSV templates exactly match the prioritization CLI schema", () 
   ).split(/\r?\n/, 1)[0].split(",");
   assert.deepEqual(candidateHeader, REQUIRED_CANDIDATE_COLUMNS);
   assert.deepEqual(decisionHeader, REQUIRED_DECISION_COLUMNS);
+});
+
+
+test("default report mode is neutral and does not claim a synthetic P-001 case", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const report = evaluatePrioritization(candidates, decisions, evidence);
+  const markdown = renderMarkdown(report);
+  assert.ok(markdown.startsWith("# Отчёт приоритизации возможностей"));
+  assert.ok(markdown.includes("Журнал решений собственника"));
+  assert.ok(markdown.includes("Сценарий, не наблюдавшийся факт"));
+  assert.ok(!markdown.includes("Синтетический учебный сценарий"));
+  assert.ok(!markdown.includes("P-001 полностью синтетический"));
+  assert.ok(!markdown.includes("OP-106 помечен как стресс-тест risk gate"));
+});
+
+test("synthetic mode explicitly labels the P-001 training scenario", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const report = evaluatePrioritization(candidates, decisions, evidence);
+  const markdown = renderMarkdown(report, { synthetic: true });
+  assert.ok(markdown.startsWith("# Синтетическая приоритизация возможностей P-001"));
+  assert.ok(markdown.includes("Синтетический учебный сценарий"));
+  assert.ok(markdown.includes("Синтетический журнал решений"));
+  assert.ok(markdown.includes("P-001 полностью синтетический"));
+  assert.ok(markdown.includes("OP-106 помечен как стресс-тест risk gate"));
+});
+
+test("CLI rejects unknown report flags before reading input files", () => {
+  const root = path.join(__dirname, "..");
+  const result = spawnSync(process.execPath, [
+    path.join(root, "tools/report-pilot-prioritization.js"),
+    "missing-opportunities.csv",
+    "missing-evidence.csv",
+    "missing-decisions.csv",
+    "--synthetiс"
+  ], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Usage:/);
 });
