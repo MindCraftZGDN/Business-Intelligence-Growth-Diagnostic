@@ -379,6 +379,7 @@ if (!browserType) {
           await checkLayout(label, width);
         }
 
+        await page.locator('button[data-tab="finance"]').click();
         const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
         assert.ok(financeWidth > 0 && financeWidth < width, "Финансовые поля должны адаптироваться к ширине " + width + " px.");
       }
