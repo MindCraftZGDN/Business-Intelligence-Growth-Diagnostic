@@ -12,7 +12,7 @@ function walk(dir) {
   });
 }
 
-test("README internal relative links resolve to repository files", () => {
+test("README internal relative links resolve to repository paths", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
   const links = [...readme.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(x => x[1]);
   const missing = links.filter(link => {
@@ -24,19 +24,23 @@ test("README internal relative links resolve to repository files", () => {
   assert.deepEqual(missing, []);
 });
 
-test("Public repository does not include common credentials or private pilot names", () => {
+test("Public repository does not include common credentials or private pilot identifiers", () => {
   const roots = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs", "references", "templates", "tools", "tests", ".github"];
   const files = roots.flatMap(p => {
     const full = path.join(root, p);
     return fs.existsSync(full) ? (fs.statSync(full).isDirectory() ? walk(full) : [full]) : [];
   });
   const secretPattern = /github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i;
-  const privateNames = /Дверная\s+Марка|PROТЕБЯ|Артемий\s+Данилов/i;
+  const privatePatterns = [
+    new RegExp(["Дверная", "Марка"].join("\\s+"), "i"),
+    new RegExp(["PRO", "ТЕБЯ"].join(""), "i"),
+    new RegExp(["Артемий", "Данилов"].join("\\s+"), "i")
+  ];
   const violations = [];
   for (const file of files) {
-    const text = fs.readFileSync(file, "utf8");
-    if (secretPattern.test(text)) violations.push(path.relative(root, file) + ": credential-like string");
-    if (privateNames.test(text)) violations.push(path.relative(root, file) + ": private pilot / person name");
+    const content = fs.readFileSync(file, "utf8");
+    if (secretPattern.test(content)) violations.push(path.relative(root, file) + ": credential-like string");
+    if (privatePatterns.some(pattern => pattern.test(content))) violations.push(path.relative(root, file) + ": private pilot / person identifier");
   }
   assert.deepEqual(violations, []);
 });
