@@ -7,15 +7,18 @@ const path = require("node:path");
 const http = require("node:http");
 const core = require("../tools/bigo-core.js");
 
-let chromium = null;
+let playwright = null;
 try {
-  ({ chromium } = require("playwright"));
+  playwright = require("playwright");
 } catch {
   // Playwright is optional for the fast Node-only suite; CI installs it in the browser job.
 }
 
-if (!chromium) {
-  test("Workbench browser E2E prerequisites", { skip: "Playwright не установлен; браузерные сценарии выполняются отдельной CI-задачей." }, () => {});
+const browserName = process.env.BIGO_BROWSER || "chromium";
+const browserType = playwright && playwright[browserName];
+
+if (!browserType) {
+  test("Workbench browser E2E prerequisites", { skip: "Playwright не установлен или не выбран поддерживаемый браузер; сценарии выполняются отдельной CI-задачей." }, () => {});
 } else {
   const toolsDir = path.join(__dirname, "..", "tools");
   let server;
@@ -52,7 +55,7 @@ if (!chromium) {
     });
     const address = server.address();
     baseUrl = "http://127.0.0.1:" + address.port;
-    browser = await chromium.launch({ headless: true });
+    browser = await browserType.launch({ headless: true });
   });
 
   test.after(async () => {
@@ -235,4 +238,103 @@ if (!chromium) {
       });
     });
   });
+
+  test("Навигация по вкладкам работает с клавиатуры и сохраняет ARIA-состояние", async () => {
+    await withPage(async page => {
+      const overview = page.locator("#tab-overview");
+      const diagnostic = page.locator("#tab-diagnostic");
+      const finance = page.locator("#tab-finance");
+      const decisions = page.locator("#tab-decisions");
+      const initiatives = page.locator("#tab-initiatives");
+
+      await overview.focus();
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await diagnostic.getAttribute("aria-selected"), "true");
+      assert.equal(await diagnostic.getAttribute("tabindex"), "0");
+      assert.equal(await page.locator("#diagnostic").getAttribute("aria-labelledby"), "tab-diagnostic");
+
+      await page.keyboard.press("End");
+      assert.equal(await decisions.getAttribute("aria-selected"), "true");
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await initiatives.getAttribute("aria-selected"), "true");
+
+      await finance.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await finance.getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator("#finance").getAttribute("role"), "tabpanel");
+    });
+  });
+
+  test("Резервная копия полностью восстанавливает финансовое состояние", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+      await page.locator("#f-conv").fill("50");
+      await page.locator("#f-aov").fill("25");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-json").click();
+      const download = await downloadPromise;
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const backupText = Buffer.concat(chunks).toString("utf8");
+      const backup = JSON.parse(backupText);
+      assert.equal(backup.data.finance.leads, 12);
+
+      await page.locator("#f-leads").fill("99");
+      const dialogs = [];
+      page.on("dialog", async dialog => {
+        dialogs.push({ type: dialog.type(), message: dialog.message() });
+        await dialog.accept();
+      });
+      await page.locator("#import-file").setInputFiles({
+        name: "roundtrip-backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(backupText)
+      });
+
+      await page.waitForFunction(() => {
+        const raw = localStorage.getItem("bigo_workbench_alpha_v4");
+        return raw && JSON.parse(raw).finance.leads === 12;
+      });
+      await page.locator('button[data-tab="finance"]').click();
+      assert.equal(await page.locator("#f-leads").inputValue(), "12");
+      assert.equal(await page.locator("#f-conv").inputValue(), "50");
+      assert.equal(await page.locator("#f-aov").inputValue(), "25");
+      assert.ok(dialogs.some(item => item.message.includes("Проверка структуры пройдена")));
+      assert.ok(dialogs.some(item => item.message.includes("Импорт завершён")));
+    });
+  });
+
+  test("Интерфейс проходит автоматическую проверку WCAG 2.2 AA", async () => {
+    const axePath = require.resolve("axe-core");
+    await withPage(async page => {
+      await page.addScriptTag({ path: axePath });
+      const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+      const scan = async view => {
+        const violations = await page.evaluate(async selectedTags => {
+          const result = await window.axe.run(document, {
+            runOnly: { type: "tag", values: selectedTags }
+          });
+          return result.violations.map(violation => ({
+            id: violation.id,
+            impact: violation.impact,
+            help: violation.help,
+            nodes: violation.nodes.map(node => ({
+              target: node.target,
+              summary: node.failureSummary
+            }))
+          }));
+        }, tags);
+        assert.deepEqual(violations, [], "Нарушения доступности в разделе " + view + ": " + JSON.stringify(violations, null, 2));
+      };
+
+      await scan("Обзор");
+      await page.locator('button[data-tab="finance"]').click();
+      await scan("Экономика");
+    });
+  });
+
 }
