@@ -44,11 +44,11 @@ BI&GO не является готовым программным продукт
 - [Доказательность и контроль качества](docs/07-evidence-and-quality.md)
 - [Форматы работы и 90-дневный цикл](docs/08-engagement-models.md)
 - [Профессиональная программа развития](docs/09-capability-development.md)
-- [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип\n- [Описание Workbench](docs/11-workbench-prototype.md)\n- [Шаблон первичной диагностики](templates/diagnostic-intake.md)
+- [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип\n- [Описание Workbench](docs/11-workbench-prototype.md)\n- [Шаблон первичной диагностики](templates/diagnostic-intake.md)\n- [Табличные шаблоны и словарь KPI](docs/12-data-templates.md)\n- [CSV: диагностика](templates/diagnostic-register.csv)\n- [CSV: возможности](templates/opportunity-register.csv)\n- [CSV: инициативы](templates/initiative-register.csv)\n- [CSV: словарь KPI](templates/kpi-dictionary.csv)
 - [Карточка бизнес-возможности](templates/opportunity-card.md)
 - [Карточка эксперимента](templates/experiment-card.md)
 - [Реестр инициатив](templates/initiative-register.md)
-- [Проверка методологии и выпуск версий](docs/10-validation-and-release.md)\n- [Источники и профессиональные ориентиры](references/README.md)\n- [Рабочая книга Excel](templates/BI-GO-Рабочий-комплект-alpha.xlsx) — диагностика, финансовая модель, приоритеты, реестр инициатив и KPI
+- [Проверка методологии и выпуск версий](docs/10-validation-and-release.md)\n- [Источники и профессиональные ориентиры](references/README.md)
 
 ## Принципы
 
