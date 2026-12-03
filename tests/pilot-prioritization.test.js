@@ -70,7 +70,8 @@ test("synthetic owner decision can legitimately differ from model rank", () => {
   assert.equal(arCandidate.decisionRecord.owner_priority, "1");
   assert.ok(crmCandidate.score > arCandidate.score);
   const markdown = renderMarkdown(report);
-  assert.match(markdown, /занимает место \*\*2\*\*/);
+  assert.ok(markdown.includes("owner_priority=1"));
+  assert.ok(markdown.includes("разница с лидером 0.20"));
   assert.match(markdown, /не является реальным управленческим решением/);
   assert.match(markdown, /Весовые коэффициенты не менялись/);
 });
@@ -117,7 +118,8 @@ test("CLI produces a report with both numerical ranking and decision log", () =>
     assert.ok(markdown.includes("Собственник P-001"));
     assert.ok(markdown.includes("2026-01-15"));
     assert.ok(markdown.includes("Стресс-тест, не факт P-001"));
-    assert.match(markdown, /место \*\*2\*\*/);
+    assert.ok(markdown.includes("owner_priority=1"));
+    assert.ok(markdown.includes("разница с лидером 0.20"));
     assert.match(markdown, /Заблокировано: критический риск/);
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
