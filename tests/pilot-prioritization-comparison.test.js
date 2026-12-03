@@ -314,3 +314,14 @@ test("malformed evidence pack hashes are rejected", () => {
 test("comparison form schema explicitly requires evidence_pack_sha256", () => {
   assert.ok(REQUIRED_COMPARISON_COLUMNS.includes("evidence_pack_sha256"));
 });
+
+
+test("the independent A/B CSV template matches the comparator schema", () => {
+  const template = fs.readFileSync(
+    path.join(ROOT, "pilots/templates/independent-opportunity-prioritization-template.csv"),
+    "utf8"
+  );
+  const headers = template.split(/\r?\n/, 1)[0].split(",");
+  assert.deepEqual(headers, REQUIRED_COMPARISON_COLUMNS);
+  assert.equal(headers.at(-1), "evidence_pack_sha256");
+});
