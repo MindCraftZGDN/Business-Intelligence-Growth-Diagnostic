@@ -195,7 +195,7 @@ node tools/run-frozen-assessment-comparison.js prioritization \
 Создать приватную рабочую папку вне клона публичного репозитория:
 
 ```bash
-node tools/init-private-pilot-workspace.js "/absolute/path/to/private/BI-GO-Pilot"
+node tools/init-private-pilot-workspace.js "/existing-parent/private/BI-GO-Pilot"
 ```
 
-Генератор копирует только формы и инструкции, создаёт локальный .gitignore, использует POSIX permissions 0700/0600 и отказывается создавать workspace внутри клона репозитория или поверх существующей папки. На Windows нужно отдельно проверить NTFS ACL. .gitignore не является шифрованием или разграничением доступа; не предоставляйте оценщикам общий доступ к обеим папкам submissions.
+Родительский каталог должен существовать. Генератор копирует только формы и инструкции, создаёт локальный .gitignore, использует POSIX permissions 0700/0600 и отказывается создавать workspace внутри клона репозитория или поверх существующей папки. На Windows нужно отдельно проверить NTFS ACL. .gitignore не является шифрованием или разграничением доступа; не предоставляйте оценщикам общий доступ к обеим папкам submissions.
