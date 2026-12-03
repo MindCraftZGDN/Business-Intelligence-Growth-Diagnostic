@@ -231,7 +231,7 @@ if (!browserType) {
 
   test("Повреждённое локальное хранилище сохраняется в recovery backup и показывает предупреждение", async () => {
     await withPage(async page => {
-      const warning = await page.locator('main [role="alert"]').innerText();
+      const warning = await page.locator('main > .notice[role="alert"]').innerText();
       assert.match(warning, /Не удалось прочитать локальную запись/);
       const backup = await page.evaluate(() => localStorage.getItem("bigo_workbench_recovery_backup_bigo_workbench_alpha_v4"));
       assert.equal(backup, "{broken-json");
@@ -376,6 +376,7 @@ if (!browserType) {
         await checkLayout(label);
       }
 
+      await page.locator('button[data-tab="finance"]').click();
       const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
       assert.ok(financeWidth > 0 && financeWidth < 360, "Финансовые поля должны адаптироваться к узкому экрану.");
     }, null, { width: 360, height: 800 });
