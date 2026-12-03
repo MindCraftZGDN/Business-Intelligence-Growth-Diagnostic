@@ -1,0 +1,100 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  AREA_IDS,
+  AREA_LABELS,
+  parseCsv,
+  validateAssessment,
+  compareAssessments,
+  renderMarkdown
+} = require("../tools/compare-pilot-assessments.js");
+
+function makeAssessment(scores, evidenceOverrides = {}) {
+  return AREA_IDS.map((areaId, index) => {
+    const score = scores[index];
+    return {
+      area_id: areaId,
+      area: AREA_LABELS[areaId],
+      applicability: "Применима",
+      na_reason: "",
+      maturity_score: score === null ? "" : String(score),
+      evidence_grade: evidenceOverrides[areaId] || (score === null ? "D" : "B"),
+      claim: score === null ? "Данных недостаточно для оценки." : "Проверяемое утверждение по области " + areaId + ".",
+      source_ids: score === null ? "" : "E01;E02",
+      period: "2025-01 — 2025-12",
+      limitations: "Синтетический учебный пример.",
+      confidence: "Средняя",
+      next_check: score === null || (evidenceOverrides[areaId] || "B") === "C" || (evidenceOverrides[areaId] || "B") === "D"
+        ? "Запросить дополнительный первичный источник."
+        : "Проверить вывод на следующем цикле."
+    };
+  });
+}
+
+test("CSV parser supports commas, escaped quotes, and newlines inside quoted cells", () => {
+  const rows = parseCsv('id,claim,notes\r\n1,"Клиент сказал, ""нужно быстрее""","первая строка\nвторая строка"\r\n');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].claim, 'Клиент сказал, "нужно быстрее"');
+  assert.equal(rows[0].notes, "первая строка\nвторая строка");
+});
+
+test("validator requires the same nine areas and prevents score on non-applicable areas", () => {
+  const valid = makeAssessment([2, 2, 3, 2, 2, 2, 2, 2, 2]);
+  assert.deepEqual(validateAssessment(valid), []);
+
+  const missingArea = valid.slice(0, 8);
+  assert.ok(validateAssessment(missingArea).some(error => error.includes("expected exactly 9")));
+
+  const invalid = valid.map(row => ({ ...row }));
+  invalid[0].applicability = "Не применима";
+  invalid[0].maturity_score = "2";
+  invalid[0].na_reason = "";
+  const errors = validateAssessment(invalid);
+  assert.ok(errors.some(error => error.includes("non-applicable area")));
+  assert.ok(errors.some(error => error.includes("na_reason is required")));
+});
+
+test("comparator reports descriptive agreement without averaging domains", () => {
+  const assessorA = makeAssessment([2, 2, 3, 2, 2, 2, 2, 2, 2], {
+    D02: "C", D03: "B", D06: "C", D09: "C"
+  });
+  const assessorB = makeAssessment([3, 4, 2, 3, 3, 4, 2, 1, 1], {
+    D02: "B", D03: "C", D06: "B", D09: "C"
+  });
+  const report = compareAssessments(assessorA, assessorB);
+
+  assert.equal(report.area_count, 9);
+  assert.equal(report.applicability_agreement, 9);
+  assert.equal(report.maturity_scored_pairs, 9);
+  assert.equal(report.maturity_exact_agreement, 1);
+  assert.equal(report.maturity_within_one, 7);
+  assert.equal(report.maturity_two_or_more, 2);
+  assert.equal(report.maturity_missing_mismatch, 0);
+  assert.equal(report.evidence_exact_agreement, 6);
+  assert.equal(report.domains.find(row => row.area_id === "D06").score_difference, 2);
+
+  const markdown = renderMarkdown(report);
+  assert.match(markdown, /Разница два и более уровня/);
+  assert.match(markdown, /D06/);
+  assert.match(markdown, /не усредняются/);
+  assert.doesNotMatch(markdown, /Средний балл зрелости бизнеса:/);
+});
+
+test("comparator separates unscored areas from scored ones", () => {
+  const assessorA = makeAssessment([2, 2, 3, 2, 2, 2, 2, 2, null]);
+  const assessorB = makeAssessment([2, 2, 3, 2, 2, 2, 2, 2, 1]);
+  const report = compareAssessments(assessorA, assessorB);
+  assert.equal(report.maturity_scored_pairs, 8);
+  assert.equal(report.maturity_missing_mismatch, 1);
+  assert.equal(report.maturity_exact_agreement, 8);
+});
+
+test("comparator rejects duplicate and inconsistent area identifiers", () => {
+  const assessor = makeAssessment([2, 2, 3, 2, 2, 2, 2, 2, 2]);
+  const invalid = assessor.map(row => ({ ...row }));
+  invalid[8].area_id = "D08";
+  assert.throws(
+    () => compareAssessments(assessor, invalid),
+    /duplicate area_id D08/
+  );
+});
