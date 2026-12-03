@@ -56,10 +56,14 @@ function validateAssessorRows(rows, evidenceRows, assessorLabel) {
 
   rows.forEach((row, index) => {
     const at = assessorLabel + " row " + (index + 1);
-    const id = String(row.opportunity_id || "").trim();
+    const rawId = String(row.opportunity_id || "");
+    const id = rawId.trim();
     if (!id) {
       errors.push(at + ": opportunity_id is required.");
       return;
+    }
+    if (rawId !== id) {
+      errors.push(at + ": opportunity_id must not contain leading or trailing whitespace.");
     }
     if (opportunityIds.has(id)) errors.push(at + ": duplicate opportunity_id " + id + ".");
     opportunityIds.add(id);
@@ -312,11 +316,17 @@ function renderMarkdown(report, title = "Сравнение независимы
       lines.push("- **Расхождение границ:** " + mdCell(row.scope_mismatches.join(", ")) +
         ". Сначала согласовать, что оценивалась одна и та же возможность.", "");
     }
-    for (const key of SCORE_KEYS) {
+    for (const [key, basisKey] of [
+      ["impact", "impact_basis"],
+      ["evidence", "evidence_basis"],
+      ["strategicFit", "strategic_fit_basis"],
+      ["feasibility", "feasibility_basis"],
+      ["urgency", "urgency_basis"]
+    ]) {
       const item = row.criteria[key];
       lines.push("- **" + SCORE_LABELS[key] + " (" + item.assessor_a + "/" + item.assessor_b +
-        ", разница " + item.absolute_difference + "):** A: " + mdCell(row.assessor_a[key + "_basis"]) +
-        " B: " + mdCell(row.assessor_b[key === "strategicFit" ? "strategic_fit_basis" : key + "_basis"]));
+        ", разница " + item.absolute_difference + "):** A: " + mdCell(row.assessor_a[basisKey]) +
+        " B: " + mdCell(row.assessor_b[basisKey]));
     }
     lines.push(
       "- **Evidence A/B:** " + mdCell(row.assessor_a.evidence_grade) + " / " + mdCell(row.assessor_b.evidence_grade),
