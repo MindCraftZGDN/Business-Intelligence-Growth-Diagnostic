@@ -43,6 +43,25 @@ node tools/report-pilot-prioritization.js \
 
 **Ограничение:** журнал решений синтетический и не отражает волю реального собственника. Не пересматривать веса по одному кейсу.
 
+## Двойная оценка приоритизации возможностей
+
+Два оценщика работают с одинаковым frozen evidence pack и теми же определениями возможностей, но заполняют отдельные формы:
+- [шаблон оценки возможностей](templates/opportunity-prioritization-template.csv) — скопировать в `assessor-a-opportunities.csv` и `assessor-b-opportunities.csv`;
+- каждый независимо ставит пять баллов 1–5 и заполняет все пять rationale, grade A/B/C/D, source IDs, risk gate и ограничения;
+- не обсуждать оценки до фиксации обеих форм;
+- сохранять одинаковый полный набор `opportunity_id`; при изменении определения версии форм и evidence pack нужно согласовать заново.
+
+Команда сравнения:
+```bash
+node tools/compare-pilot-prioritization.js \
+  assessor-a-opportunities.csv \
+  assessor-b-opportunities.csv \
+  evidence-register.csv \
+  prioritization-agreement.md
+```
+
+Отчёт показывает точное совпадение мест, среднюю абсолютную разницу итоговых score и рангов, разницу по пяти критериям, risk gate, источникам и границам возможности. Это не статистическая валидация весов и не заменяет фасилитацию. Не рассчитывать kappa/alpha/ICC на малой серии.
+
 ## Пакет реального пилота
 
 Для реальной компании используйте:
