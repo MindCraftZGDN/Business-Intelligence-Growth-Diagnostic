@@ -1,0 +1,171 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+const {
+  createManifest,
+  verifyManifest,
+  writeManifest
+} = require("../tools/pilot-evidence-manifest.js");
+
+function makeTempRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "bigo-evidence-pack-"));
+}
+function writeFile(root, relative, content) {
+  const absolute = path.join(root, relative);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, content, "utf8");
+  return absolute;
+}
+
+test("manifest records sorted relative paths, byte sizes and SHA-256 without file contents", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "sources/b.csv", "PRIVATE_B_DATA");
+    writeFile(root, "sources/a.csv", "PRIVATE_A_DATA");
+    const manifest = await createManifest(root, "evidence-manifest.json", [
+      "sources/b.csv", "sources/a.csv"
+    ]);
+
+    assert.equal(manifest.schemaVersion, 1);
+    assert.equal(manifest.hashAlgorithm, "SHA-256");
+    assert.deepEqual(manifest.files.map(file => file.path), ["sources/a.csv", "sources/b.csv"]);
+    assert.equal(manifest.files[0].sizeBytes, Buffer.byteLength("PRIVATE_A_DATA"));
+    assert.match(manifest.files[0].sha256, /^[a-f0-9]{64}$/);
+
+    const serialized = JSON.stringify(manifest);
+    assert.ok(!serialized.includes("PRIVATE_A_DATA"));
+    assert.ok(!serialized.includes(root));
+    assert.equal(writeManifest(root, "evidence-manifest.json", manifest),
+      path.join(root, "evidence-manifest.json"));
+    const verified = await verifyManifest(root, "evidence-manifest.json");
+    assert.equal(verified.ok, true);
+    assert.equal(verified.results.length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verification detects file content and size changes", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "source.csv", "original");
+    const manifest = await createManifest(root, "manifest.json", ["source.csv"]);
+    writeManifest(root, "manifest.json", manifest);
+
+    fs.writeFileSync(path.join(root, "source.csv"), "changed and longer", "utf8");
+    const result = await verifyManifest(root, "manifest.json");
+    assert.equal(result.ok, false);
+    assert.equal(result.results[0].ok, false);
+    assert.notEqual(result.results[0].actualSha256, result.results[0].expectedSha256);
+    assert.notEqual(result.results[0].actualSizeBytes, result.results[0].expectedSizeBytes);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verification reports a missing source file without aborting the other checks", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "one.csv", "one");
+    writeFile(root, "two.csv", "two");
+    const manifest = await createManifest(root, "manifest.json", ["one.csv", "two.csv"]);
+    writeManifest(root, "manifest.json", manifest);
+    fs.rmSync(path.join(root, "two.csv"));
+
+    const result = await verifyManifest(root, "manifest.json");
+    assert.equal(result.ok, false);
+    assert.equal(result.results.length, 2);
+    assert.equal(result.results.find(item => item.path === "one.csv").ok, true);
+    assert.equal(result.results.find(item => item.path === "two.csv").ok, false);
+    assert.match(result.results.find(item => item.path === "two.csv").error, /Не удалось открыть путь/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("creation rejects duplicate inputs, traversal and absolute paths", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "source.csv", "source");
+    await assert.rejects(
+      createManifest(root, "manifest.json", ["source.csv", "source.csv"]),
+      /указан повторно/
+    );
+    await assert.rejects(
+      createManifest(root, "../outside.json", ["source.csv"]),
+      /Путь должен быть относительным/
+    );
+    await assert.rejects(
+      createManifest(root, "manifest.json", ["../outside.csv"]),
+      /Путь не должен содержать/
+    );
+    await assert.rejects(
+      createManifest(root, "manifest.json", [path.resolve(root, "source.csv")]),
+      /Путь должен быть относительным/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("creation rejects symbolic links in evidence paths", async () => {
+  const root = makeTempRoot();
+  const external = makeTempRoot();
+  try {
+    writeFile(external, "outside.csv", "outside");
+    fs.symlinkSync(path.join(external, "outside.csv"), path.join(root, "linked.csv"));
+    await assert.rejects(
+      createManifest(root, "manifest.json", ["linked.csv"]),
+      /Символические ссылки запрещены/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(external, { recursive: true, force: true });
+  }
+});
+
+test("an existing manifest is never overwritten", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "source.csv", "source");
+    writeFile(root, "manifest.json", '{"existing":true}');
+    const manifest = await createManifest(root, "new-manifest.json", ["source.csv"]);
+    assert.throws(() => writeManifest(root, "manifest.json", manifest), /уже существует/);
+    assert.equal(fs.readFileSync(path.join(root, "manifest.json"), "utf8"), '{"existing":true}');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI creates and verifies a manifest, then fails verification after tampering", () => {
+  const repoRoot = path.join(__dirname, "..");
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "pack/source.csv", "evidence-v1");
+    const script = path.join(repoRoot, "tools/pilot-evidence-manifest.js");
+    const manifest = "pack/manifest.json";
+
+    const createOutput = execFileSync(process.execPath, [
+      script, "create", manifest, "pack/source.csv"
+    ], { cwd: root, encoding: "utf8" });
+    assert.match(createOutput, /Манифест создан/);
+
+    const verifyOutput = execFileSync(process.execPath, [
+      script, "verify", manifest
+    ], { cwd: root, encoding: "utf8" });
+    assert.match(verifyOutput, /Evidence pack подтверждён/);
+
+    fs.writeFileSync(path.join(root, "pack/source.csv"), "tampered", "utf8");
+    const failed = spawnSync(process.execPath, [
+      script, "verify", manifest
+    ], { cwd: root, encoding: "utf8" });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /FAIL pack\/source.csv/);
+    assert.match(failed.stderr, /Проверка evidence pack не пройдена/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
