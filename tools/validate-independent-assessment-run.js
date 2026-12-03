@@ -25,6 +25,7 @@ const REQUIRED_COLUMNS = [
   "prior_involvement_disclosed",
   "prior_involvement_review_status",
   "independence_approved",
+  "independence_review_ref",
   "evidence_manifest_sha256",
   "manifest_verified",
   "instructions_sha256",
