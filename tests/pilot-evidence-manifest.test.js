@@ -9,6 +9,7 @@ const {
   createManifest,
   hashFile,
   verifyManifest,
+  validateManifest,
   writeManifest
 } = require("../tools/pilot-evidence-manifest.js");
 
@@ -236,18 +237,32 @@ test("manifest cannot include itself, including case-only path aliases", async (
   }
 });
 
-test("manifest rejects path collisions that differ only by case", async () => {
-  const root = makeTempRoot();
-  try {
-    writeFile(root, "Evidence.csv", "one");
-    writeFile(root, "evidence.csv", "two");
-    await assert.rejects(
-      createManifest(root, "manifest.json", ["Evidence.csv", "evidence.csv"]),
-      /конфликтующий по регистру путь/
-    );
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+test("manifest rejects path collisions that differ only by case or Unicode normalization", () => {
+  const base = {
+    schemaVersion: 1,
+    hashAlgorithm: "SHA-256",
+    createdAt: new Date().toISOString(),
+    files: []
+  };
+  const digest = "a".repeat(64);
+  const caseCollision = {
+    ...base,
+    files: [
+      { path: "Evidence.csv", sizeBytes: 1, sha256: digest },
+      { path: "evidence.csv", sizeBytes: 1, sha256: digest }
+    ]
+  };
+  const unicodeCollision = {
+    ...base,
+    files: [
+      { path: "évidence.csv", sizeBytes: 1, sha256: digest },
+      { path: "e\\u0301vidence.csv", sizeBytes: 1, sha256: digest }
+    ]
+  };
+  assert.ok(validateManifest(caseCollision)
+    .some(error => error.includes("конфликтующий по регистру")));
+  assert.ok(validateManifest(unicodeCollision)
+    .some(error => error.includes("конфликтующий по регистру")));
 });
 
 test("verification rejects a manifest that lists itself", async () => {
@@ -280,4 +295,15 @@ test("manifest creation time must use the generated UTC ISO format", () => {
     files: [{ path: "source.csv", sizeBytes: 0, sha256: "a".repeat(64) }]
   };
   assert.ok(validateManifest(invalid).some(error => error.includes("ISO 8601 в UTC")));
+});
+
+
+test("manifest paths must be actual strings", () => {
+  const invalid = {
+    schemaVersion: 1,
+    hashAlgorithm: "SHA-256",
+    createdAt: new Date().toISOString(),
+    files: [{ path: 123, sizeBytes: 1, sha256: "a".repeat(64) }]
+  };
+  assert.ok(validateManifest(invalid).some(error => error.includes("Путь должен быть строкой")));
 });
