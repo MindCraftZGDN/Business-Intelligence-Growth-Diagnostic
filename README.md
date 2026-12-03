@@ -1,7 +1,7 @@
 # BI&GO — система диагностики, стратегии и развития бизнеса
 
 **Рабочее название:** Business Intelligence & Growth Operating System  
-**Версия методологии:** 0.1.1-alpha  
+**Версия методологии:** 0.2.0-alpha  
 **Статус:** формирование методологии и проверка на практических кейсах  
 **Язык основной документации:** русский
 
@@ -44,6 +44,10 @@ BI&GO не является готовым программным продукт
 - [Доказательность и контроль качества](docs/07-evidence-and-quality.md)
 - [Форматы работы и 90-дневный цикл](docs/08-engagement-models.md)
 - [Профессиональная программа развития](docs/09-capability-development.md)
+- [Ретроспектива и улучшения](docs/13-retrospective-and-improvements.md)
+- [Модульная диагностика](docs/15-modular-diagnostic-architecture.md)
+- [Управление бизнес-выгодами](docs/14-benefits-realization.md)
+- [Качество Workbench и управление данными](docs/16-product-quality-and-data-governance.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип\n- [Описание Workbench](docs/11-workbench-prototype.md)\n- [Шаблон первичной диагностики](templates/diagnostic-intake.md)\n- [Табличные шаблоны и словарь KPI](docs/12-data-templates.md)\n- [CSV: диагностика](templates/diagnostic-register.csv)\n- [CSV: возможности](templates/opportunity-register.csv)\n- [CSV: инициативы](templates/initiative-register.csv)\n- [CSV: словарь KPI](templates/kpi-dictionary.csv)
 - [Карточка бизнес-возможности](templates/opportunity-card.md)
 - [Карточка эксперимента](templates/experiment-card.md)
@@ -75,7 +79,7 @@ BI&GO помогает структурировать управленчески
 - Иллюстративные расчёты не являются прогнозами конкретного бизнеса.
 - Публичный репозиторий не должен содержать персональные данные, резюме, результаты личностных тестов, пароли, токены, коммерческие тайны и клиентские выгрузки.
 
-## Как развивать проект
+## Проверки разработки\n\nРасчётное ядро проверяется встроенными тестами Node.js: `node --test tests/*.test.js`. При push и pull request запускается GitHub Actions.\n\n## Как развивать проект
 
 Каждое изменение методологии должно содержать:
 - какую проблему оно решает;
