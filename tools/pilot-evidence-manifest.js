@@ -137,7 +137,7 @@ function validateManifest(manifest, manifestRelativePath = null) {
     errors.push("hashAlgorithm должен быть " + HASH_ALGORITHM + ".");
   }
   if (typeof manifest.createdAt !== "string" ||
-    !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(manifest.createdAt) ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(manifest.createdAt) ||
     !Number.isFinite(Date.parse(manifest.createdAt))) {
     errors.push("createdAt должен содержать корректную дату ISO 8601 в UTC.");
   }
@@ -228,7 +228,7 @@ async function createManifest(root, manifestRelativePath, inputPaths) {
     createdAt: new Date().toISOString(),
     files
   };
-  const errors = validateManifest(manifest);
+  const errors = validateManifest(manifest, manifestRelativePath);
   if (errors.length) throw new Error(errors.join("\n"));
   return manifest;
 }
@@ -284,7 +284,7 @@ async function verifyManifest(root, manifestRelativePath) {
 }
 
 function writeManifest(root, relativePath, manifest) {
-  const errors = validateManifest(manifest);
+  const errors = validateManifest(manifest, relativePath);
   if (errors.length) {
     throw new Error("Нельзя записать некорректный манифест:\n- " + errors.join("\n- "));
   }
