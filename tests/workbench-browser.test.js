@@ -602,10 +602,10 @@ if (!browserType) {
       assert.ok(dialogs.some(item => item.message.includes("Импорт завершён")));
 
       const rendered = await Promise.all([
-        page.locator("#diagnostic-list").innerText(),
-        page.locator("#priority-table").innerText(),
-        page.locator("#initiative-table").innerText(),
-        page.locator("#decision-table").innerText()
+        page.locator("#diagnostic-list").evaluate(el => el.textContent || ""),
+        page.locator("#priority-table").evaluate(el => el.textContent || ""),
+        page.locator("#initiative-table").evaluate(el => el.textContent || ""),
+        page.locator("#decision-table").evaluate(el => el.textContent || "")
       ]);
       for (const output of rendered) {
         assert.ok(output.includes(payloadText), "Импортированное значение должно отображаться как обычный текст.");
