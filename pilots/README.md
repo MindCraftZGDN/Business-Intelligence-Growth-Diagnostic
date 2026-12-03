@@ -19,6 +19,25 @@
 
 **Важно:** A/B в синтетическом стенде — не два независимых человека и не реальный пилот. Это проверка полноты форм, компаратора и фасилитационного процесса. Она не подтверждает межэкспертную воспроизводимость BI&GO.
 
+## Синтетическая приоритизация P-001
+
+В [prioritization](synthetic-case-p001/prioritization/) есть шесть сценарных возможностей, отдельный журнал имитационных решений собственника и автоматический отчёт. Используйте:
+- [якоря приоритизации](../docs/24-prioritization-calibration-and-pilot.md);
+- [кандидатов возможностей](synthetic-case-p001/prioritization/opportunities.csv);
+- [имитационный журнал решений](synthetic-case-p001/prioritization/owner-decisions.csv);
+- [результат dry-run](synthetic-case-p001/prioritization/dry-run-report.md).
+
+Команда:
+```bash
+node tools/report-pilot-prioritization.js \
+  pilots/synthetic-case-p001/prioritization/opportunities.csv \
+  pilots/synthetic-case-p001/evidence-register.csv \
+  pilots/synthetic-case-p001/prioritization/owner-decisions.csv \
+  /tmp/p001-prioritization.md
+```
+
+**Ограничение:** журнал решений синтетический и не отражает волю реального собственника. Не пересматривать веса по одному кейсу.
+
 ## Пакет реального пилота
 
 Для реальной компании используйте:
