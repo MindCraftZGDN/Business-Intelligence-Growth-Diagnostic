@@ -269,14 +269,19 @@ function compareAssessments(assessorA, assessorB) {
 
 function mdCell(value) {
   return String(value === null || value === undefined || value === "" ? "—" : value)
+    .replace(/\r?\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
-    .replace(/\r?\n/g, " ");
+    .replace(/([`*_{}\[\]()!#])/g, "\\$1");
 }
 
 function renderMarkdown(report, title = "Сравнение независимых диагностических оценок") {
   const pct = (value, total) => total ? (100 * value / total).toFixed(1) + "%" : "—";
   const lines = [
-    "# " + title,
+    "# " + mdCell(title),
     "",
     "## Сводка",
     "",
@@ -319,10 +324,10 @@ function renderMarkdown(report, title = "Сравнение независимы
     lines.push("По формальным полям расхождений не обнаружено. Содержательные утверждения и источники всё равно нужно проверить.");
   } else {
     for (const row of disagreements) {
-      lines.push("### " + row.area_id + " — " + row.area, "");
+      lines.push("### " + mdCell(row.area_id) + " — " + mdCell(row.area), "");
       lines.push("- Балл A/B: " + mdCell(row.assessor_a_score) + " / " + mdCell(row.assessor_b_score) +
         "; разница: " + mdCell(row.score_difference) + ".");
-      lines.push("- Уровень доказанности A/B: " + row.assessor_a_evidence + " / " + row.assessor_b_evidence + ".");
+      lines.push("- Уровень доказанности A/B: " + mdCell(row.assessor_a_evidence) + " / " + mdCell(row.assessor_b_evidence) + ".");
       lines.push("- Утверждение A: " + mdCell(row.assessor_a_claim));
       lines.push("- Утверждение B: " + mdCell(row.assessor_b_claim));
       lines.push("- Источники A/B: " + mdCell(row.assessor_a_sources) + " / " + mdCell(row.assessor_b_sources) + ".");
@@ -331,7 +336,7 @@ function renderMarkdown(report, title = "Сравнение независимы
   }
 
   lines.push("## Ограничения интерпретации", "");
-  for (const limitation of report.limitations) lines.push("- " + limitation);
+  for (const limitation of report.limitations) lines.push("- " + mdCell(limitation));
   lines.push("");
   return lines.join("\n");
 }
