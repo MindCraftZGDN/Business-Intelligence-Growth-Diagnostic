@@ -115,3 +115,13 @@ node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUST
 ## Перед реальным запуском
 
 Нужны владелец компании, письменное согласие на конкретный периметр, согласованные участники, период, источники, режим доступа, сроки хранения и удаление рабочих копий. Без этого реальный пилот не начинается.
+
+
+## Независимость оценщиков и custody register
+
+- [Процедура custody и проверки независимости](../docs/25-independent-assessment-custody.md)
+- [Шаблон журнала A/B](templates/independent-assessment-custody-template.csv)
+- [Единая инструкция оценщикам](templates/independent-assessor-instructions.md)
+- [Локальный валидатор](../tools/validate-independent-assessment-run.js)
+
+Валидатор требует доверенный SHA-256 не только evidence manifest, но и самого custody register. Hash журнала фиксируется отдельно после финализации файла. UTC-время проверки manifest для каждого оценщика должно предшествовать его отправке.
