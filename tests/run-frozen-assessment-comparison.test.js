@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { AREA_IDS, AREA_LABELS, parseCsv } = require("../tools/compare-pilot-assessments.js");
 const { REQUIRED_COLUMNS: CUSTODY_COLUMNS } = require("../tools/validate-independent-assessment-run.js");
+const { safeMarkdownText } = require("../tools/run-frozen-assessment-comparison.js");
 const { createManifest, writeManifest, hashFile, safeResolve } =
   require("../tools/pilot-evidence-manifest.js");
 
@@ -177,6 +178,17 @@ function runCli(f, options = {}) {
   ];
   return spawnSync(process.execPath, args, { cwd: f.root, encoding: "utf8" });
 }
+
+
+test("provenance path is flattened and Markdown-escaped", () => {
+  const escaped = safeMarkdownText("pack\\n- # [evil](url) | <script>x</script> `code`");
+  assert.equal(escaped.includes("\\n"), false);
+  assert.ok(escaped.includes("\\|"));
+  assert.ok(escaped.includes("\\["));
+  assert.ok(escaped.includes("\\`"));
+  assert.ok(escaped.includes("&lt;script&gt;"));
+  assert.ok(escaped.includes("&amp;lt;script&amp;gt;") === false);
+});
 
 test("single command verifies custody and runs a diagnostic comparison", async () => {
   const f = await createFixture("diagnostic");
