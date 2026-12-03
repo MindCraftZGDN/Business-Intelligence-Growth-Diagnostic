@@ -187,15 +187,16 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "Веса взяты из текущего BI&GO Workbench без изменений. Score — только screening, не автоматическое решение.",
     "",
-    "| Место | ID | Возможность | I | E score | S | F | U | Score | Evidence A/B/C/D | Источники | Риск-шлюз |",
-    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---|---|"
+    "| Место | ID | Возможность | I | E score | S | F | U | Score | Evidence A/B/C/D | Источники | Риск-шлюз | Тип записи |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---|---|---|"
   ];
 
   for (const row of report.ranked) {
     lines.push("| " + [
       row.model_rank, row.opportunity_id, row.title,
       row.impact, row.evidence, row.strategicFit, row.feasibility, row.urgency,
-      row.score.toFixed(2), row.evidence_grade, row.source_ids, row.riskGate
+      row.score.toFixed(2), row.evidence_grade, row.source_ids, row.riskGate,
+      row.scenario_only === "Да" ? "Стресс-тест, не факт P-001" : "Кандидат"
     ].map(md).join(" | ") + " |");
   }
 
@@ -218,13 +219,15 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "## Кандидаты, не допущенные к ранжированию",
     "",
-    "| ID | Возможность | Статус | Риск-шлюз | Основание проверки | Следующая проверка |",
-    "|---|---|---|---|---|---|"
+    "| ID | Возможность | Тип записи | Статус | Риск-шлюз | Основание проверки | Следующая проверка |",
+    "|---|---|---|---|---|---|---|"
   );
 
   for (const row of report.candidates.filter(item => item.score === null)) {
     lines.push("| " + [
-      row.opportunity_id, row.title, row.status, row.riskGate, row.risk_review, row.next_test
+      row.opportunity_id, row.title,
+      row.scenario_only === "Да" ? "Стресс-тест, не факт P-001" : "Кандидат",
+      row.status, row.riskGate, row.risk_review, row.next_test
     ].map(md).join(" | ") + " |");
   }
 
@@ -281,6 +284,7 @@ function renderMarkdown(report, title = "Синтетическая приори
     "- Журнал решений отражает сценарную роль собственника, а не реального человека.",
     "- Шесть кандидатов недостаточны для статистической валидации весов.",
     "- Весовые коэффициенты не менялись.",
+    "- OP-106 помечен как стресс-тест risk gate; он не описывает реальную практику или предложение P-001.",
     "- Score не следует трактовать как прогноз доходности или вероятность успеха.",
     ""
   );
