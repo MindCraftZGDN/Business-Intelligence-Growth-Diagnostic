@@ -271,6 +271,16 @@ function renderMarkdown(report, title = "Сравнение независимы
     "| Совпадение ограничений | " + report.limitations_agreement + "/" + report.opportunity_count + " |",
     "| Совпадение risk review | " + report.risk_review_agreement + "/" + report.opportunity_count + " |",
     "",
+    "## Формула и веса",
+    "",
+    "Score = Impact × " + report.weights.impact.toFixed(2) +
+      " + Evidence × " + report.weights.evidence.toFixed(2) +
+      " + Strategic Fit × " + report.weights.strategicFit.toFixed(2) +
+      " + Feasibility × " + report.weights.feasibility.toFixed(2) +
+      " + Urgency × " + report.weights.urgency.toFixed(2) + ".",
+    "",
+    "Веса взяты из текущего BigoCore без изменений; компаратор не оптимизирует и не подгоняет их.",
+    "",
     "## Сравнение пяти критериев",
     "",
     "| Критерий | Точное совпадение | Разница ≤1 | Разница ≥2 | Средняя абсолютная разница |",
