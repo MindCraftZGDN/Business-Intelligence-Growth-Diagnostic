@@ -32,6 +32,15 @@ function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "bigo-double-priority-"));
 }
 
+function serializeCsv(rows) {
+  const headers = Object.keys(rows[0] || {});
+  const quote = value => {
+    const text = String(value === undefined || value === null ? "" : value);
+    return /[",\\r\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  return [headers.join(","), ...rows.map(row => headers.map(header => quote(row[header])).join(","))].join("\\r\\n") + "\\r\\n";
+}
+
 test("two identical independent forms reproduce the same current Workbench rankings", () => {
   const { assessorA, assessorB, evidence } = loadInputs();
   const report = comparePrioritizationAssessments(assessorA, assessorB, evidence);
@@ -221,8 +230,10 @@ test("CLI compares two forms and writes criterion/rank/risk-gate details", () =>
     const fileB = path.join(root, "assessor-b.csv");
     const output = path.join(root, "comparison.md");
     const source = fs.readFileSync(path.join(PILOT, "opportunities.csv"), "utf8");
-    fs.writeFileSync(fileA, source, "utf8");
-    fs.writeFileSync(fileB, source, "utf8");
+    const rowsA = parseCsv(source).map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 }));
+    const rowsB = parseCsv(source).map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 }));
+    fs.writeFileSync(fileA, serializeCsv(rowsA), "utf8");
+    fs.writeFileSync(fileB, serializeCsv(rowsB), "utf8");
 
     execFileSync(process.execPath, [
       path.join(ROOT, "tools/compare-pilot-prioritization.js"),
@@ -249,8 +260,11 @@ test("CLI rejects unknown evidence IDs and does not create a report", () => {
     const fileB = path.join(root, "assessor-b.csv");
     const output = path.join(root, "must-not-exist.md");
     const source = fs.readFileSync(path.join(PILOT, "opportunities.csv"), "utf8");
-    fs.writeFileSync(fileA, source.replace("E05;E06", "E999"), "utf8");
-    fs.writeFileSync(fileB, source, "utf8");
+    const rowsA = parseCsv(source).map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 }));
+    const rowsB = parseCsv(source).map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 }));
+    rowsA[0].source_ids = "E999";
+    fs.writeFileSync(fileA, serializeCsv(rowsA), "utf8");
+    fs.writeFileSync(fileB, serializeCsv(rowsB), "utf8");
 
     const result = spawnSync(process.execPath, [
       path.join(ROOT, "tools/compare-pilot-prioritization.js"),
