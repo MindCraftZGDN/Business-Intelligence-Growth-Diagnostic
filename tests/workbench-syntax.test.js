@@ -61,3 +61,16 @@ test("Workbench tabs expose an accessible ARIA tablist and panel relationship", 
   assert.match(html, /event\.key==="Home"/);
   assert.match(html, /event\.key==="End"/);
 });
+
+
+test("Workbench exposes encrypted backup controls and bounded Web Crypto settings", () => {
+  const htmlPath = path.join(__dirname, "..", "tools", "bi-go-workbench.html");
+  const html = fs.readFileSync(htmlPath, "utf8");
+  assert.match(html, /id="export-encrypted-json"/);
+  assert.match(html, /id="backup-passphrase-dialog"/);
+  assert.match(html, /BACKUP_PBKDF2_ITERATIONS=600000/);
+  assert.match(html, /name:"AES-GCM",length:256/);
+  assert.match(html, /name:"PBKDF2",salt,iterations:BACKUP_PBKDF2_ITERATIONS,hash:"SHA-256"/);
+  assert.match(html, /BACKUP_MAX_PLAINTEXT_BYTES=5\\*1024\\*1024/);
+  assert.match(html, /BACKUP_MAX_ENVELOPE_BYTES=7\\*1024\\*1024/);
+});
