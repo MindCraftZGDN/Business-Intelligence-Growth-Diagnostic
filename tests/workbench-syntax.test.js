@@ -23,3 +23,16 @@ test("Workbench includes all core section containers and the expected schema ver
   assert.match(html, /bigo_workbench_alpha_v3/);
   assert.match(html, /schemaVersion:3/);
 });
+
+test("Workbench element references resolve to existing HTML ids", () => {
+  const htmlPath = path.join(__dirname, "..", "tools", "bi-go-workbench.html");
+  const html = fs.readFileSync(htmlPath, "utf8");
+  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+  const ids = new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map(x => x[1]));
+  const refs = [...scripts[0][1].matchAll(/\\bel\\("([^"]+)"\\)/g)].map(x => x[1]);
+  const missing = [...new Set(refs.filter(id => !ids.has(id)))];
+  assert.deepEqual(missing, []);
+  const idList = [...html.matchAll(/\\bid="([^"]+)"/g)].map(x => x[1]);
+  const duplicates = idList.filter((id, index) => idList.indexOf(id) !== index);
+  assert.deepEqual([...new Set(duplicates)], []);
+});
