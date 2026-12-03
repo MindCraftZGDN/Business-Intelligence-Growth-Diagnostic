@@ -7,6 +7,7 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const Core = require("../tools/bigo-core.js");
 const { parseCsv } = require("../tools/compare-pilot-assessments.js");
 const {
+  REQUIRED_COMPARISON_COLUMNS,
   comparePrioritizationAssessments,
   renderMarkdown,
   validateAssessorRows
@@ -15,14 +16,15 @@ const {
 const ROOT = path.join(__dirname, "..");
 const PILOT = path.join(ROOT, "pilots/synthetic-case-p001/prioritization");
 const EVIDENCE_FILE = path.join(ROOT, "pilots/synthetic-case-p001/evidence-register.csv");
+const TEST_EVIDENCE_PACK_SHA256 = "a".repeat(64);
 
 function loadRows(relative) {
   return parseCsv(fs.readFileSync(path.join(PILOT, relative), "utf8"));
 }
 function loadInputs() {
   return {
-    assessorA: loadRows("opportunities.csv").map(row => ({ ...row })),
-    assessorB: loadRows("opportunities.csv").map(row => ({ ...row })),
+    assessorA: loadRows("opportunities.csv").map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 })),
+    assessorB: loadRows("opportunities.csv").map(row => ({ ...row, evidence_pack_sha256: TEST_EVIDENCE_PACK_SHA256 })),
     evidence: parseCsv(fs.readFileSync(EVIDENCE_FILE, "utf8"))
   };
 }
@@ -42,6 +44,7 @@ test("two identical independent forms reproduce the same current Workbench ranki
     urgency: 0.10
   });
   assert.equal(report.opportunity_count, 6);
+  assert.equal(report.evidence_pack_sha256, TEST_EVIDENCE_PACK_SHA256);
   assert.equal(report.assessor_a_scored_count, 3);
   assert.equal(report.assessor_b_scored_count, 3);
   assert.equal(report.assessor_a_risk_not_assessed_count, 2);
@@ -161,6 +164,7 @@ test("report shows five criteria, rationales, sources and descriptive-only inter
 
   assert.ok(markdown.includes("Средняя абсолютная разница итогового score"));
   assert.ok(markdown.includes("Средняя абсолютная разница места"));
+  assert.ok(markdown.includes(TEST_EVIDENCE_PACK_SHA256));
   assert.ok(markdown.includes("Допущено к ранжированию A"));
   assert.ok(markdown.includes("Требуется risk review A/B"));
   assert.ok(markdown.includes("Критически заблокировано A/B"));
@@ -262,4 +266,38 @@ test("CLI rejects unknown evidence IDs and does not create a report", () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("assessors must reference the same frozen evidence pack hash", () => {
+  const { assessorA, assessorB, evidence } = loadInputs();
+  assessorB.forEach(row => {
+    row.evidence_pack_sha256 = "b".repeat(64);
+  });
+  assert.throws(
+    () => comparePrioritizationAssessments(assessorA, assessorB, evidence),
+    /same frozen evidence pack SHA-256/
+  );
+});
+
+test("all rows within one assessor form must reference one evidence pack hash", () => {
+  const { assessorA, assessorB, evidence } = loadInputs();
+  assessorA[0].evidence_pack_sha256 = "b".repeat(64);
+  const errors = validateAssessorRows(assessorA, evidence, "Assessor A");
+  assert.ok(errors.some(error => error.includes("every opportunity row must reference the same evidence pack")));
+  assert.throws(
+    () => comparePrioritizationAssessments(assessorA, assessorB, evidence),
+    /same evidence pack SHA-256/
+  );
+});
+
+test("malformed evidence pack hashes are rejected", () => {
+  const { assessorA, assessorB, evidence } = loadInputs();
+  assessorB[0].evidence_pack_sha256 = "not-a-sha256";
+  const errors = validateAssessorRows(assessorB, evidence, "Assessor B");
+  assert.ok(errors.some(error => error.includes("64-character lowercase SHA-256")));
+});
+
+test("comparison form schema explicitly requires evidence_pack_sha256", () => {
+  assert.ok(REQUIRED_COMPARISON_COLUMNS.includes("evidence_pack_sha256"));
 });
