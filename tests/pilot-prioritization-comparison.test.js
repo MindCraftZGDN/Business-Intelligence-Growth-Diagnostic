@@ -166,9 +166,10 @@ test("report exposes the separate strategic-fit rationale for both assessors", (
 test("comparison report escapes untrusted HTML and Markdown in assessor data and title", () => {
   const { assessorA, assessorB, evidence } = loadInputs();
   const tick = String.fromCharCode(96);
+  assessorA[0].title = '<script>alert(1)</script>';
+  assessorB[0].title = '<script>alert(1)</script>';
   assessorA[0].claim = '<img src=x onerror=alert(1)> [open](javascript:alert(1)) | *bold* ' + tick + 'code' + tick;
   assessorB[0].claim = '<svg onload=alert(1)> [click](javascript:alert(1))';
-  assessorA[0].source_ids = 'E01; <script>alert(1)</script>';
   assessorB[0].next_test = '<iframe src=javascript:alert(1)>';
   const report = comparePrioritizationAssessments(assessorA, assessorB, evidence);
   const markdown = renderMarkdown(report, "<script>alert(1)</script>");
