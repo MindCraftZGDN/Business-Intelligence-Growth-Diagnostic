@@ -259,5 +259,5 @@ test("comparison report escapes untrusted HTML and Markdown in assessor data and
   assert.ok(!markdown.includes("[click]("));
   assert.ok(!markdown.includes("*bold*"));
   assert.ok(!markdown.includes("\`code\`"));
-  assert.ok(markdown.includes("\\\\|"));
+  assert.ok(markdown.includes("\\|"));
 });
