@@ -130,6 +130,6 @@ BI&GO помогает структурировать управленчески
 - автоматический аудит WCAG 2.2 AA через axe-core;
 - полный цикл экспорта и последующего импорта JSON-резервной копии;
 - шифрование резервной копии и отказ при неверной парольной фразе;
-- адаптацию к мобильному экрану шириной 360 px.
+- адаптацию к мобильным экранам шириной 320 и 360 px.
 
 Локальный запуск на Node.js 24: установите инструменты командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1`, затем нужный движок: `npx playwright install --only-shell chromium`, `npx playwright install firefox` или для WebKit — сначала `npx playwright install-deps webkit`, затем `npx playwright install webkit` и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
