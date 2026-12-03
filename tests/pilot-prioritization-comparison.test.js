@@ -36,11 +36,10 @@ function serializeCsv(rows) {
   const headers = Object.keys(rows[0] || {});
   const quote = value => {
     const text = String(value === undefined || value === null ? "" : value);
-    return /[",\\r\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
-  return [headers.join(","), ...rows.map(row => headers.map(header => quote(row[header])).join(","))].join("\\r\\n") + "\\r\\n";
+  return [headers.join(","), ...rows.map(row => headers.map(header => quote(row[header])).join(","))].join("\r\n") + "\r\n";
 }
-
 test("two identical independent forms reproduce the same current Workbench rankings", () => {
   const { assessorA, assessorB, evidence } = loadInputs();
   const report = comparePrioritizationAssessments(assessorA, assessorB, evidence);
