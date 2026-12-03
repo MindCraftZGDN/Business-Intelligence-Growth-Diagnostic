@@ -44,6 +44,8 @@ test("two identical independent forms reproduce the same current Workbench ranki
   assert.equal(report.opportunity_count, 6);
   assert.equal(report.both_ranked_count, 3);
   assert.equal(report.rank_exact_agreement, 3);
+  assert.equal(report.score_mean_absolute_difference, 0);
+  assert.equal(report.rank_mean_absolute_difference, 0);
   assert.equal(report.risk_gate_agreement, 6);
   assert.equal(report.evidence_grade_agreement, 6);
   assert.equal(report.source_set_agreement, 6);
@@ -77,6 +79,8 @@ test("criterion differences are visible and independently change the second asse
   assert.equal(report.criteria.impact.within_one, 5);
   assert.equal(report.criteria.impact.two_or_more, 1);
   assert.equal(report.criteria.impact.mean_absolute_difference, 0.33);
+  assert.equal(report.score_mean_absolute_difference, 0.20);
+  assert.equal(report.rank_mean_absolute_difference, 1.33);
   const op101 = report.candidates.find(row => row.opportunity_id === "OP-101");
   assert.equal(op101.score_a, 3.20);
   assert.equal(op101.score_b, 2.60);
@@ -145,7 +149,8 @@ test("report shows five criteria, rationales, sources and descriptive-only inter
   const report = comparePrioritizationAssessments(assessorA, assessorB, evidence);
   const markdown = renderMarkdown(report);
 
-  assert.ok(markdown.includes("Средняя абсолютная разница"));
+  assert.ok(markdown.includes("Средняя абсолютная разница итогового score"));
+  assert.ok(markdown.includes("Средняя абсолютная разница места"));
   assert.ok(markdown.includes("Impact"));
   assert.ok(markdown.includes("Evidence"));
   assert.ok(markdown.includes("Strategic Fit"));
