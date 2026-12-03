@@ -118,6 +118,7 @@ BI&GO помогает структурировать управленчески
 
 - [Процедура custody и проверка независимости двух оценщиков](docs/25-independent-assessment-custody.md)
 - [Валидатор custody register](tools/validate-independent-assessment-run.js)
+- [Единая проверка custody + A/B comparison](tools/run-frozen-assessment-comparison.js)
 - [Шаблон custody register](pilots/templates/independent-assessment-custody-template.csv)
 
 ## Проверки разработки
@@ -156,3 +157,34 @@ BI&GO помогает структурировать управленчески
 
 
 Реальный двойной пилот дополнительно требует, чтобы файл evidence register, используемый компаратором, был включён в тот же frozen evidence manifest; это проверяется командой custody validator.
+
+
+## Единая команда проверки и сравнения
+
+Для реального оценивания предпочтительнее запускать оркестратор, а не по отдельности валидатор и компаратор. Он проверяет custody register, frozen manifest, точные байты реестра и формы A/B, а затем передаёт в компаратор именно те байты, которые прошли проверки. Повторный ввод пути к evidence register после проверки не требуется.
+
+Диагностика девяти областей:
+```bash
+node tools/run-frozen-assessment-comparison.js diagnostic \
+  assessment-custody.csv \
+  assessor-instructions.md \
+  pack/evidence-manifest.json \
+  "$TRUSTED_MANIFEST_SHA256" \
+  "$TRUSTED_CUSTODY_SHA256" \
+  pack/evidence-register.csv \
+  diagnostic-comparison.md
+```
+
+Приоритизация возможностей:
+```bash
+node tools/run-frozen-assessment-comparison.js prioritization \
+  assessment-custody.csv \
+  assessor-instructions.md \
+  pack/evidence-manifest.json \
+  "$TRUSTED_MANIFEST_SHA256" \
+  "$TRUSTED_CUSTODY_SHA256" \
+  pack/evidence-register.csv \
+  prioritization-comparison.md
+```
+
+Оркестратор повторно сверяет SHA-256 формы после чтения, подтверждает физическую раздельность A/B, проверяет что opportunity forms содержат тот же manifest hash, и создаёт новый отчёт только если все проверки завершились успешно. Существующий отчёт не перезаписывается. Все файлы остаются в текущей приватной рабочей папке.
