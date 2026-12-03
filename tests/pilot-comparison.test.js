@@ -232,3 +232,32 @@ test("Evidence grade C without a source is rejected even if maturity is unscored
   const errors = validateAssessment(rows);
   assert.ok(errors.some(error => error.includes("source_ids are required for evidence grades A, B and C")));
 });
+
+
+test("comparison report escapes untrusted HTML and Markdown in assessor data and title", () => {
+  const scoresA = [1, 2, 2, 2, 2, 2, 2, 2, 2];
+  const scoresB = [3, 2, 2, 2, 2, 2, 2, 2, 2];
+  const assessorA = makeAssessment(scoresA);
+  const assessorB = makeAssessment(scoresB);
+  assessorA[0].claim = '<img src=x onerror=alert(1)> [open](javascript:alert(1)) | *bold* \`code\`';
+  assessorB[0].claim = '<svg onload=alert(1)> [click](javascript:alert(1))';
+  assessorA[0].source_ids = 'E01; <script>alert(1)</script>';
+  assessorB[0].next_check = '<iframe src=javascript:alert(1)>';
+
+  const report = compareAssessments(assessorA, assessorB);
+  const markdown = renderMarkdown(report, "<script>alert(1)</script>");
+
+  assert.ok(markdown.includes("&lt;script&gt;"));
+  assert.ok(markdown.includes("&lt;img"));
+  assert.ok(markdown.includes("&lt;svg"));
+  assert.ok(markdown.includes("&lt;iframe"));
+  assert.ok(!markdown.includes("<script>"));
+  assert.ok(!markdown.includes("<img"));
+  assert.ok(!markdown.includes("<svg"));
+  assert.ok(!markdown.includes("<iframe"));
+  assert.ok(!markdown.includes("[open]("));
+  assert.ok(!markdown.includes("[click]("));
+  assert.ok(!markdown.includes("*bold*"));
+  assert.ok(!markdown.includes("\`code\`"));
+  assert.ok(markdown.includes("\\\\|"));
+});
