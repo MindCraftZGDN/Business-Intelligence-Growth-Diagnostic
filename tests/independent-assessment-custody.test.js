@@ -281,3 +281,12 @@ test("CLI requires the trusted manifest hash", async () => {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
 });
+
+
+test("public custody template has the exact validator schema", () => {
+  const templatePath = path.join(
+    __dirname, "..", "pilots", "templates", "independent-assessment-custody-template.csv"
+  );
+  const header = fs.readFileSync(templatePath, "utf8").split(/\r?\n/, 1)[0].split(",");
+  assert.deepEqual(header, REQUIRED_COLUMNS);
+});
