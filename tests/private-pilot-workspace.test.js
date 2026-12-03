@@ -91,13 +91,14 @@ test("creates a private workspace outside the public repository from blank templ
   }
 });
 
-test("the generated gitignore ignores private files but leaves only the root README visible", () => {
+test("the generated gitignore ignores private files and leaves only the root README plus .gitignore visible", t => {
   const parent = makeParent();
   const destination = path.join(parent, "gitignore-check");
   try {
     createWorkspace(destination, { repoRoot: ROOT });
     const init = spawnSync("git", ["init", "--quiet"], { cwd: destination, encoding: "utf8" });
     if (init.error) {
+      t.skip("Git CLI is unavailable in this environment.");
       return;
     }
     assert.equal(init.status, 0, init.stderr);
@@ -121,6 +122,11 @@ test("the generated gitignore ignores private files but leaves only the root REA
       { cwd: destination, encoding: "utf8" }
     );
     assert.equal(readme.status, 1);
+    const ignoreFile = spawnSync(
+      "git", ["check-ignore", "--quiet", ".gitignore"],
+      { cwd: destination, encoding: "utf8" }
+    );
+    assert.equal(ignoreFile.status, 1);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }
