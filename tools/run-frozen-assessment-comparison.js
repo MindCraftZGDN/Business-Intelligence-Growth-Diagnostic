@@ -32,14 +32,12 @@ function findManifestFile(manifestResult, relativePath) {
 }
 
 function safeMarkdownText(value) {
-  return String(value === null || value === undefined ? "" : value)
-    .replace(/\\r?\\n/g, " ")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\\\\/g, "\\\\")
-    .replace(/\\|/g, "\\\\|")
-    .replace(/([\\`*_{}\\[\\]()!#])/g, "\\\\$1");
+  const flattened = String(value === null || value === undefined ? "" : value)
+    .split(String.fromCharCode(13)).join(" ")
+    .split(String.fromCharCode(10)).join(" ");
+  const entities = flattened.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const special = "\\\\*_{}[]()!#|" + String.fromCharCode(96);
+  return Array.from(entities, char => special.includes(char) ? "\\\\" + char : char).join("");
 }
 
 function comparisonPreamble({
