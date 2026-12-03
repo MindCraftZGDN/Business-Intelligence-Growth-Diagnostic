@@ -130,7 +130,13 @@ async function hashFile(filePath) {
 
     return {
       sizeBytes: Number(after.size),
-      sha256: hash.digest("hex")
+      sha256: hash.digest("hex"),
+      // Internal file identity lets custody validation detect hard-link aliases.
+      // It is deliberately not serialized into the public evidence manifest.
+      fileIdentity: {
+        device: after.dev.toString(),
+        inode: after.ino.toString()
+      }
     };
   } finally {
     await handle.close();
@@ -151,7 +157,7 @@ async function readStableFile(filePath) {
       throw new Error("Файл был подменён между проверкой пути и открытием: " + filePath);
     }
     if (before.size > BigInt(MAX_MANIFEST_SIZE_BYTES)) {
-      throw new Error("Манифест превышает допустимый размер 10 MiB.");
+      throw new Error("Файл превышает допустимый размер 10 MiB.");
     }
 
     const content = await handle.readFile();
@@ -442,6 +448,7 @@ module.exports = {
   safeResolve,
   validateManifest,
   hashFile,
+  readStableFile,
   createManifest,
   verifyManifest,
   writeManifest,
