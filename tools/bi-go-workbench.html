@@ -187,7 +187,6 @@ const defaults={
 };
 let loadWarning="";
 let state=loadState();
-function clone(x){return JSON.parse(JSON.stringify(x));}
 function isObject(x){return !!x&&typeof x==="object"&&!Array.isArray(x);}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function el(id){return document.getElementById(id);}
@@ -449,7 +448,10 @@ el("export-csv").addEventListener("click",()=>{
 el("reset").addEventListener("click",()=>{
  if(!confirm("Удалить все локальные данные BI&GO Workbench в этом браузере? Сначала экспортируйте резервную копию."))return;
  state=normalizeState(defaults);
- try{LEGACY_KEYS.forEach(key=>localStorage.removeItem(key));localStorage.removeItem("bigo_workbench_recovery_backup");}catch(e){}
+ try{
+  LEGACY_KEYS.forEach(key=>localStorage.removeItem(key));
+  for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith("bigo_workbench_recovery_backup_"))localStorage.removeItem(key);}
+ }catch(e){}
  save();renderAll();
 });
 fillScales();
