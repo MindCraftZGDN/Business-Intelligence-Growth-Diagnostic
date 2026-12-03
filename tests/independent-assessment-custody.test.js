@@ -294,7 +294,7 @@ test("CLI validates a custody register and fails after a submission is modified"
   }
 });
 
-test("CLI requires the trusted custody hash as well as the manifest hash", async () => {
+test("CLI requires the evidence register path after both trusted hashes", async () => {
   const f = await fixture();
   try {
     writeFile(f.root, "custody.csv", toCsv(f.rows));
@@ -308,7 +308,7 @@ test("CLI requires the trusted custody hash as well as the manifest hash", async
       f.options.trustedCustodySha256
     ], { cwd: f.root, encoding: "utf8" });
     assert.equal(failed.status, 2);
-    assert.match(failed.stderr, /trusted-custody-sha256/);
+    assert.match(failed.stderr, /evidence-register\.csv/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
