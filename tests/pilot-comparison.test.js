@@ -224,3 +224,11 @@ test("CLI rejects a rating that points to a missing evidence ID", () => {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+
+test("Evidence grade C without a source is rejected even if maturity is unscored", () => {
+  const rows = makeAssessment([null, 2, 3, 2, 2, 2, 2, 2, 2], { D01: "C" });
+  rows[0].source_ids = "";
+  const errors = validateAssessment(rows);
+  assert.ok(errors.some(error => error.includes("source_ids are required for evidence grades A, B and C")));
+});
