@@ -43,6 +43,24 @@ node tools/report-pilot-prioritization.js \
 
 **Ограничение:** журнал решений синтетический и не отражает волю реального собственника. Не пересматривать веса по одному кейсу.
 
+## Независимое оценивание и custody register
+
+Перед сравнением двух форм используйте:
+- [шаблон custody register](templates/independent-assessment-custody-template.csv);
+- [инструкцию оценщику](templates/independent-assessor-instructions.md);
+- [валидатор независимого оценивания](../tools/validate-independent-assessment-run.js).
+
+Команда из приватной рабочей папки:
+```bash
+node tools/validate-independent-assessment-run.js \
+  assessment-custody.csv \
+  assessor-instructions.md \
+  pack/evidence-manifest.json \
+  "$TRUSTED_MANIFEST_SHA256"
+```
+
+Только после статуса pass запускайте compare-pilot-assessments.js. Валидатор проверяет записи, одинаковый pack/instruction hash, разные формы и их SHA-256, review conflicts/prior involvement, timestamps и декларации о blinding. Он не доказывает фактическую независимость людей; это контролирует координатор.
+
 ## Пакет реального пилота
 
 Для реальной компании используйте:
