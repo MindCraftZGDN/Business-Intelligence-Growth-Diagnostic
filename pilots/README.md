@@ -28,6 +28,12 @@
 - [протокол калибровки](../docs/23-diagnostic-calibration-pilot-protocol.md);
 - компаратор `node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv report.md`.
 
+## Подготовка реального пилота
+
+- [Контрольные ворота реального пилота](REAL-PILOT-GATES.md)
+- [Форма запуска реального пилота](templates/real-pilot-intake.md)
+- [Запись согласия и обработки данных](templates/consent-and-data-handling-record.md)
+
 ## Перед реальным запуском
 
 Нужны владелец компании, письменное согласие на конкретный периметр, согласованные участники, период, источники, режим доступа, сроки хранения и удаление рабочих копий. Без этого реальный пилот не начинается.
