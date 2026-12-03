@@ -350,6 +350,19 @@ test("rejects two assessment paths that are hard links to the same physical file
   }
 });
 
+test("rejects an assessment file that aliases the instruction file", async () => {
+  const f = await fixture();
+  try {
+    f.rows[0].assessment_file = "instructions.md";
+    f.rows[0].assessment_sha256 = f.rows[0].instructions_sha256;
+    const result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("не может совпадать с custody register, инструкцией или evidence manifest")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test("CLI rejects a modified custody register before processing submissions", async () => {
   const f = await fixture();
   try {
