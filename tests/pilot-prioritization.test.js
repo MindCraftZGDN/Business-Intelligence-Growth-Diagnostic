@@ -231,7 +231,7 @@ test("CLI rejects unknown report flags before reading input files", () => {
     "missing-opportunities.csv",
     "missing-evidence.csv",
     "missing-decisions.csv",
-    "--synthetiс"
+    "--unknown-flag"
   ], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /Usage:/);
