@@ -35,8 +35,11 @@ node tools/report-pilot-prioritization.js \
   pilots/synthetic-case-p001/prioritization/opportunities.csv \
   pilots/synthetic-case-p001/evidence-register.csv \
   pilots/synthetic-case-p001/prioritization/owner-decisions.csv \
-  /tmp/p001-prioritization.md
+  /tmp/p001-prioritization.md \
+  --synthetic
 ```
+
+Для реального кейса используйте те же CSV-поля, но **не** передавайте `--synthetic`: отчёт будет нейтральным и не получит оговорок о вымышленной компании P-001.
 
 **Ограничение:** журнал решений синтетический и не отражает волю реального собственника. Не пересматривать веса по одному кейсу.
 
