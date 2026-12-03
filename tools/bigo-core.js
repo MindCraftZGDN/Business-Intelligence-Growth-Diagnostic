@@ -111,12 +111,14 @@
 
   function diagnosticCoverage(items){
     const rows=Array.isArray(items)?items:[];
-    const filled=rows.filter(x=>x && x.score!=="" && x.score!==null && x.score!==undefined).length;
-    const evidenceReady=rows.filter(x=>x && (x.evidence==="A — подтверждено" || x.evidence==="B — хорошо подтверждено")).length;
+    const filled=rows.filter(x=>x && (x.applicability==="Не применима" || (x.score!=="" && x.score!==null && x.score!==undefined))).length;
+    const evidenceReady=rows.filter(x=>x && x.applicability!=="Не применима" && (x.evidence==="A — подтверждено" || x.evidence==="B — хорошо подтверждено")).length;
+    const notApplicable=rows.filter(x=>x && x.applicability==="Не применима").length;
     return {
       total:DIAGNOSTIC_AREAS.length,
       filled:Math.min(filled,DIAGNOSTIC_AREAS.length),
-      evidenceReady:Math.min(evidenceReady,DIAGNOSTIC_AREAS.length)
+      evidenceReady:Math.min(evidenceReady,DIAGNOSTIC_AREAS.length),
+      notApplicable:Math.min(notApplicable,DIAGNOSTIC_AREAS.length)
     };
   }
 
