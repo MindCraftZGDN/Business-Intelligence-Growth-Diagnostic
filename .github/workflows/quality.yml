@@ -42,9 +42,13 @@ jobs:
         run: node --test tests/*.test.js
 
   browser-e2e:
-    name: Chromium · Workbench end-to-end
+    name: ${{ matrix.browser }} · Workbench E2E и доступность
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ["chromium", "firefox", "webkit"]
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,11 +61,13 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
-      - name: Установить закреплённую версию Playwright
-        run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2
+      - name: Установить закреплённые инструменты тестирования
+        run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
 
-      - name: Установить Chromium и системные зависимости
-        run: npx playwright install --with-deps chromium
+      - name: Установить браузер и системные зависимости
+        run: npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Выполнить браузерные сценарии Workbench
+      - name: Выполнить браузерные сценарии и аудит доступности
+        env:
+          BIGO_BROWSER: ${{ matrix.browser }}
         run: node --test tests/workbench-browser.test.js
