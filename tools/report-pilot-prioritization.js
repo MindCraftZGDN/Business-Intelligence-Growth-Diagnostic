@@ -17,7 +17,7 @@ const REQUIRED_CANDIDATE_COLUMNS = [
   "riskGate", "risk_review", "scenario_only", "next_test"
 ];
 const REQUIRED_DECISION_COLUMNS = [
-  "opportunity_id", "decision", "scenario_owner", "decision_date",
+  "opportunity_id", "owner_priority", "decision", "scenario_owner", "decision_date",
   "decision_reason", "conditions", "next_review"
 ];
 const VALID_EVIDENCE_GRADES = new Set([
@@ -51,6 +51,7 @@ function validatePrioritizationInputs(candidates, decisions, evidenceRows) {
   const evidenceIds = new Set(evidenceRows.map(row => String(row.source_id || "").trim()));
   const candidateIds = new Set();
   const decisionIds = new Set();
+  const ownerPriorityRanks = new Set();
 
   candidates.forEach((row, index) => {
     const at = "Opportunity row " + (index + 1);
@@ -104,6 +105,17 @@ function validatePrioritizationInputs(candidates, decisions, evidenceRows) {
     if (decisionIds.has(id)) errors.push(at + ": duplicate decision for " + id + ".");
     decisionIds.add(id);
     if (!candidateIds.has(id)) errors.push(at + ": unknown opportunity_id " + id + ".");
+    const ownerPriority = String(row.owner_priority || "").trim();
+    if (ownerPriority) {
+      const rank = Number(ownerPriority);
+      if (!Number.isInteger(rank) || rank < 1) {
+        errors.push(at + ": owner_priority must be a positive integer or blank.");
+      } else if (ownerPriorityRanks.has(rank)) {
+        errors.push(at + ": duplicate owner_priority " + rank + ".");
+      } else {
+        ownerPriorityRanks.add(rank);
+      }
+    }
     for (const field of ["decision", "scenario_owner", "decision_date", "decision_reason", "next_review"]) {
       if (!String(row[field] || "").trim()) errors.push(at + ": " + field + " is required.");
     }
@@ -235,8 +247,8 @@ function renderMarkdown(report, title = "Синтетическая приори
     "",
     "## Синтетический журнал решений",
     "",
-    "| ID | Место по score | Решение | Роль, принявшая решение | Дата | Причина | Следующий review |",
-    "|---|---:|---|---|---|---|---|"
+    "| ID | Место по score | Owner priority | Решение | Роль, принявшая решение | Дата | Причина | Следующий review |",
+    "|---|---:|---:|---|---|---|---|---|"
   );
 
   for (const row of report.candidates) {
@@ -244,6 +256,7 @@ function renderMarkdown(report, title = "Синтетическая приори
     lines.push("| " + [
       row.opportunity_id,
       row.model_rank === null ? "—" : row.model_rank,
+      decision.owner_priority || "—",
       decision.decision,
       decision.scenario_owner,
       decision.decision_date,
@@ -253,18 +266,27 @@ function renderMarkdown(report, title = "Синтетическая приори
   }
 
   const ownerFirst = report.candidates.find(row =>
-    row.decisionRecord.decision.includes("Первый ограниченный приоритет")
+    String(row.decisionRecord.owner_priority || "").trim() === "1"
   );
-  if (ownerFirst) {
+  const modelLeader = report.ranked[0];
+  if (ownerFirst && modelLeader) {
+    const isDifferent = ownerFirst.opportunity_id !== modelLeader.opportunity_id;
+    const comparison = ownerFirst.score === null
+      ? "кандидат не имеет числового score из-за статуса risk gate"
+      : "его score " + ownerFirst.score.toFixed(2) + ", место модели " + md(ownerFirst.model_rank) +
+        "; разница с лидером " + (modelLeader.score - ownerFirst.score).toFixed(2);
     lines.push(
       "",
       "## Где решение отличается от числового рейтинга",
       "",
-      "Синтетический собственник выбирает **" + md(ownerFirst.opportunity_id) +
-      "** первым для ограниченного анализа; по score он занимает место **" +
-      md(ownerFirst.model_rank) + "**. Это осознанное расхождение, а не ошибка формулы: решение учитывает ликвидность, цену задержки, ресурсный конфликт и размер следующего шага.",
+      isDifferent
+        ? "Собственник назначил **" + md(ownerFirst.opportunity_id) +
+          "** owner_priority=1, тогда как лидер screening score — **" + md(modelLeader.opportunity_id) +
+          "**. У выбранного кандидата " + comparison +
+          ". Это может быть обосновано ликвидностью, обязательствами, зависимостями, ресурсным конфликтом или размером первого шага; здесь основание должно быть явно записано в журнале решения."
+        : "Owner priority=1 совпадает с лидером screening score **" + md(modelLeader.opportunity_id) + "**.",
       "",
-      "Лидер по score остаётся в портфеле как следующий кандидат. Его оценка не изменялась задним числом."
+      "Не изменять оценки задним числом ради совпадения рейтинга и решения. Score и управленческий выбор остаются двумя отдельными записями."
     );
   }
 
