@@ -1,0 +1,1 @@
+appointment_id;client_ref;created_at;scheduled_at;service_category;provider_ref;duration_minutes;status;cancelled_at;no_show_flag;repeat_booking_offered;repeat_booking_created;waitlist_fill_flag;source_ref;owner_ref;note_anonymized
