@@ -215,10 +215,13 @@ function comparePrioritizationAssessments(assessorA, assessorB, evidenceRows) {
     };
   }
 
+  const scorePairs = candidates.filter(row => row.score_a !== null && row.score_b !== null);
   const rankPairs = candidates.filter(row => row.rank_a !== null && row.rank_b !== null);
   return {
     opportunity_count: candidates.length,
     both_ranked_count: rankPairs.length,
+    score_mean_absolute_difference: mean(scorePairs.map(row => Math.abs(row.score_a - row.score_b))),
+    rank_mean_absolute_difference: mean(rankPairs.map(row => Math.abs(row.rank_a - row.rank_b))),
     rank_exact_agreement: rankPairs.filter(row => row.rank_a === row.rank_b).length,
     risk_gate_agreement: candidates.filter(row => row.risk_gate_agrees).length,
     evidence_grade_agreement: candidates.filter(row => row.evidence_agrees).length,
@@ -257,7 +260,9 @@ function renderMarkdown(report, title = "Сравнение независимы
     "|---|---:|",
     "| Возможностей в обеих формах | " + report.opportunity_count + " |",
     "| Допущены к ранжированию обоими оценщиками | " + report.both_ranked_count + " |",
-    "| Совпадение места модели среди одновременно ранжированных | " + report.rank_exact_agreement + " |",
+    "| Точное совпадение модельного места | " + report.rank_exact_agreement + "/" + report.both_ranked_count + " |",
+    "| Средняя абсолютная разница итогового score | " + (report.score_mean_absolute_difference === null ? "—" : report.score_mean_absolute_difference.toFixed(2)) + " |",
+    "| Средняя абсолютная разница места | " + (report.rank_mean_absolute_difference === null ? "—" : report.rank_mean_absolute_difference.toFixed(2)) + " |",
     "| Совпадение risk gate | " + report.risk_gate_agreement + "/" + report.opportunity_count + " |",
     "| Совпадение Evidence A/B/C/D | " + report.evidence_grade_agreement + "/" + report.opportunity_count + " |",
     "| Совпадение набора source IDs | " + report.source_set_agreement + "/" + report.opportunity_count + " |",
