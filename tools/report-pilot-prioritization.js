@@ -203,14 +203,14 @@ function renderMarkdown(report, title = "Синтетическая приори
   lines.push("", "## Обоснование пяти оценок", "");
   for (const row of report.candidates) {
     lines.push("### " + md(row.opportunity_id) + " — " + md(row.title), "");
-    for (const [key, label] of [
-      ["impact_basis", "Impact"],
-      ["evidence_basis", "Evidence score"],
-      ["strategic_fit_basis", "Strategic fit"],
-      ["feasibility_basis", "Feasibility"],
-      ["urgency_basis", "Urgency"]
+    for (const [basisKey, scoreKey, label] of [
+      ["impact_basis", "impact", "Impact"],
+      ["evidence_basis", "evidence", "Evidence score"],
+      ["strategic_fit_basis", "strategicFit", "Strategic fit"],
+      ["feasibility_basis", "feasibility", "Feasibility"],
+      ["urgency_basis", "urgency", "Urgency"]
     ]) {
-      lines.push("- **" + label + " (" + md(row[key.replace("_basis", "")]) + "/5):** " + md(row[key]));
+      lines.push("- **" + label + " (" + md(row[scoreKey]) + "/5):** " + md(row[basisKey]));
     }
     lines.push("");
   }
