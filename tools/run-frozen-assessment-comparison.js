@@ -275,6 +275,7 @@ module.exports = {
   pathKey,
   findManifestFile,
   comparisonPreamble,
+  safeMarkdownText,
   runFrozenComparison,
   main
 };
