@@ -157,7 +157,7 @@ async function readStableFile(filePath) {
       throw new Error("Файл был подменён между проверкой пути и открытием: " + filePath);
     }
     if (before.size > BigInt(MAX_MANIFEST_SIZE_BYTES)) {
-      throw new Error("Манифест превышает допустимый размер 10 MiB.");
+      throw new Error("Файл превышает допустимый размер 10 MiB.");
     }
 
     const content = await handle.readFile();
