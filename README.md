@@ -57,6 +57,7 @@ BI&GO не является готовым программным продукт
 - [Регрессионные тесты расчётного ядра](tests/core.test.js)
 - [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
+- [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
