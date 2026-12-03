@@ -288,16 +288,16 @@ test("CLI validates a custody register and fails after a submission is modified"
   }
 });
 
-test("CLI requires the trusted manifest hash", async () => {
+test("CLI requires the trusted custody hash as well as the manifest hash", async () => {
   const f = await fixture();
   try {
     writeFile(f.root, "custody.csv", toCsv(f.rows));
     const script = path.join(__dirname, "..", "tools", "validate-independent-assessment-run.js");
     const failed = spawnSync(process.execPath, [
-      script, "custody.csv", "instructions.md", "pack/evidence-manifest.json"
+      script, "custody.csv", "instructions.md", "pack/evidence-manifest.json", f.manifestHash
     ], { cwd: f.root, encoding: "utf8" });
     assert.equal(failed.status, 2);
-    assert.match(failed.stderr, /Использование:/);
+    assert.match(failed.stderr, /trusted-custody-sha256/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
