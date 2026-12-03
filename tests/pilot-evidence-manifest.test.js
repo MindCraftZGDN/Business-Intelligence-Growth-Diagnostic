@@ -48,6 +48,20 @@ test("manifest records sorted relative paths, byte sizes and SHA-256 without fil
   }
 });
 
+test("a filename beginning with two dots is not mistaken for traversal", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "..draft.csv", "safe file");
+    const manifest = await createManifest(root, "manifest.json", ["..draft.csv"]);
+    assert.equal(manifest.files[0].path, "..draft.csv");
+    writeManifest(root, "manifest.json", manifest);
+    const verified = await verifyManifest(root, "manifest.json");
+    assert.equal(verified.ok, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("verification detects file content and size changes", async () => {
   const root = makeTempRoot();
   try {
