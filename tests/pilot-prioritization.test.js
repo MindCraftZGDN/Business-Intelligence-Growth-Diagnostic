@@ -236,3 +236,27 @@ test("CLI rejects unknown report flags before reading input files", () => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /Usage:/);
 });
+
+
+test("CLI defaults to a neutral report for real-pilot reuse", () => {
+  const root = path.join(__dirname, "..");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bigo-prioritization-neutral-"));
+  const output = path.join(temporary, "real-pilot-report.md");
+  try {
+    execFileSync(process.execPath, [
+      path.join(root, "tools/report-pilot-prioritization.js"),
+      path.join(root, "pilots/synthetic-case-p001/prioritization/opportunities.csv"),
+      path.join(root, "pilots/synthetic-case-p001/evidence-register.csv"),
+      path.join(root, "pilots/synthetic-case-p001/prioritization/owner-decisions.csv"),
+      output
+    ], { cwd: root, stdio: "pipe" });
+    const markdown = fs.readFileSync(output, "utf8");
+    assert.ok(markdown.startsWith("# Отчёт приоритизации возможностей"));
+    assert.ok(markdown.includes("## Журнал решений собственника"));
+    assert.ok(markdown.includes("Сценарий, не наблюдавшийся факт"));
+    assert.ok(!markdown.includes("Синтетический учебный сценарий"));
+    assert.ok(!markdown.includes("P-001 полностью синтетический"));
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
