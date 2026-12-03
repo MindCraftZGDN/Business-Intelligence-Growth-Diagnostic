@@ -57,6 +57,7 @@ BI&GO не является готовым программным продукт
 - [Регрессионные тесты расчётного ядра](tests/core.test.js)
 - [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
 - [Проверки публичного репозитория](tests/repository-hygiene.test.js)
+- [Браузерные E2E-тесты Workbench](tests/workbench-browser.test.js)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
@@ -113,3 +114,16 @@ BI&GO помогает структурировать управленчески
 - какие ограничения остаются.
 
 Подробности — в [паспорте проекта](docs/00-project-charter.md) и правилах [доказательности](docs/07-evidence-and-quality.md).
+
+
+### Браузерные end-to-end проверки
+
+Отдельная задача GitHub Actions запускает Workbench в Chromium и проверяет:
+- различие пустых финансовых полей и явно введённого нуля;
+- корректность JSON-экспорта схемы v4;
+- сохранение состояния после перезагрузки;
+- миграцию резервной копии v3;
+- отказ от некорректного импорта без потери текущих данных;
+- восстановление исходного текста повреждённого локального хранилища.
+
+Локальный запуск на Node.js 24: установите Playwright командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2`, затем Chromium командой `npx playwright install chromium` и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
