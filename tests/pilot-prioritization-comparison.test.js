@@ -151,6 +151,9 @@ test("report shows five criteria, rationales, sources and descriptive-only inter
 
   assert.ok(markdown.includes("Средняя абсолютная разница итогового score"));
   assert.ok(markdown.includes("Средняя абсолютная разница места"));
+  assert.ok(markdown.includes("Score = Impact × 0.30 + Evidence × 0.25"));
+  assert.ok(markdown.includes("Strategic Fit × 0.20"));
+  assert.ok(markdown.includes("Веса взяты из текущего BigoCore без изменений"));
   assert.ok(markdown.includes("Impact"));
   assert.ok(markdown.includes("Evidence"));
   assert.ok(markdown.includes("Strategic Fit"));
