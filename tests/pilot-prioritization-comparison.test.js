@@ -325,3 +325,15 @@ test("the independent A/B CSV template matches the comparator schema", () => {
   assert.deepEqual(headers, REQUIRED_COMPARISON_COLUMNS);
   assert.equal(headers.at(-1), "evidence_pack_sha256");
 });
+
+
+test("evidence pack hashes with surrounding whitespace are rejected", () => {
+  const { assessorA, assessorB, evidence } = loadInputs();
+  assessorA[0].evidence_pack_sha256 = " " + TEST_EVIDENCE_PACK_SHA256;
+  const errors = validateAssessorRows(assessorA, evidence, "Assessor A");
+  assert.ok(errors.some(error => error.includes("must not contain surrounding whitespace")));
+  assert.throws(
+    () => comparePrioritizationAssessments(assessorA, assessorB, evidence),
+    /surrounding whitespace/
+  );
+});
