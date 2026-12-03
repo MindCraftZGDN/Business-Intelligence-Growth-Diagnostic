@@ -189,6 +189,8 @@ test("single command verifies custody and runs a diagnostic comparison", async (
     assert.match(report, /проверенное сравнение независимых оценок/i);
     assert.match(report, /SHA-256 evidence manifest/);
     assert.match(report, /D01/);
+    assert.match(report, /описательная сводка одного кейса/);
+    assert.doesNotMatch(report, /синтетического учебного кейса/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
