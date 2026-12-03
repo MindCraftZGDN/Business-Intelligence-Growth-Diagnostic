@@ -1,5 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const {
   AREA_IDS,
   AREA_LABELS,
@@ -97,4 +101,36 @@ test("comparator rejects duplicate and inconsistent area identifiers", () => {
     () => compareAssessments(assessor, invalid),
     /duplicate area_id D08/
   );
+});
+
+
+test("CSV template is a valid nine-area unscored starting point", () => {
+  const root = path.join(__dirname, "..");
+  const template = parseCsv(fs.readFileSync(
+    path.join(root, "pilots/synthetic-case-p001/assessment-template.csv"),
+    "utf8"
+  ));
+  assert.equal(template.length, 9);
+  assert.deepEqual(validateAssessment(template), []);
+});
+
+test("CLI compares the synthetic forms and writes a Markdown report", () => {
+  const root = path.join(__dirname, "..");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bigo-pilot-"));
+  const output = path.join(temporary, "comparison.md");
+  try {
+    execFileSync(process.execPath, [
+      path.join(root, "tools/compare-pilot-assessments.js"),
+      path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-a.csv"),
+      path.join(root, "pilots/synthetic-case-p001/dry-run/assessor-b.csv"),
+      output
+    ], { cwd: root, stdio: "pipe" });
+    const report = fs.readFileSync(output, "utf8");
+    assert.match(report, /Точное совпадение зрелости \| 1\/9/);
+    assert.match(report, /Разница два и более уровня \| 2\/9/);
+    assert.match(report, /D06/);
+    assert.match(report, /не усредняются/);
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
 });
