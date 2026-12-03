@@ -217,8 +217,16 @@ function comparePrioritizationAssessments(assessorA, assessorB, evidenceRows) {
 
   const scorePairs = candidates.filter(row => row.score_a !== null && row.score_b !== null);
   const rankPairs = candidates.filter(row => row.rank_a !== null && row.rank_b !== null);
+  const statusCount = (key, fragment) =>
+    candidates.filter(row => String(row[key] || "").includes(fragment)).length;
   return {
     opportunity_count: candidates.length,
+    assessor_a_scored_count: candidates.filter(row => row.score_a !== null).length,
+    assessor_b_scored_count: candidates.filter(row => row.score_b !== null).length,
+    assessor_a_risk_not_assessed_count: statusCount("status_a", "требуется проверка рисков"),
+    assessor_b_risk_not_assessed_count: statusCount("status_b", "требуется проверка рисков"),
+    assessor_a_critical_block_count: statusCount("status_a", "Заблокировано"),
+    assessor_b_critical_block_count: statusCount("status_b", "Заблокировано"),
     both_ranked_count: rankPairs.length,
     score_mean_absolute_difference: mean(scorePairs.map(row => Math.abs(row.score_a - row.score_b))),
     rank_mean_absolute_difference: mean(rankPairs.map(row => Math.abs(row.rank_a - row.rank_b))),
@@ -259,7 +267,11 @@ function renderMarkdown(report, title = "Сравнение независимы
     "| Показатель | Значение |",
     "|---|---:|",
     "| Возможностей в обеих формах | " + report.opportunity_count + " |",
-    "| Допущены к ранжированию обоими оценщиками | " + report.both_ranked_count + " |",
+    "| Допущено к ранжированию A | " + report.assessor_a_scored_count + " |",
+    "| Допущено к ранжированию B | " + report.assessor_b_scored_count + " |",
+    "| Совместно допущено A/B | " + report.both_ranked_count + " |",
+    "| Требуется risk review A/B | " + report.assessor_a_risk_not_assessed_count + " / " + report.assessor_b_risk_not_assessed_count + " |",
+    "| Критически заблокировано A/B | " + report.assessor_a_critical_block_count + " / " + report.assessor_b_critical_block_count + " |",
     "| Точное совпадение модельного места | " + report.rank_exact_agreement + "/" + report.both_ranked_count + " |",
     "| Средняя абсолютная разница итогового score | " + (report.score_mean_absolute_difference === null ? "—" : report.score_mean_absolute_difference.toFixed(2)) + " |",
     "| Средняя абсолютная разница места | " + (report.rank_mean_absolute_difference === null ? "—" : report.rank_mean_absolute_difference.toFixed(2)) + " |",
