@@ -34,7 +34,7 @@ const WORKSPACE_README = `# Приватная рабочая папка BI&GO
 
 ## Обязательные правила
 
-1. Храните папку вне клона публичного репозитория BI&GO. Генератор проверяет это при создании.
+1. Храните папку вне клона публичного репозитория BI&GO. Генератор проверяет это при создании. Родительский каталог должен уже существовать; генератор создаёт только конечную папку.
 2. Все файлы внутри игнорируются Git через локальный `.gitignore`, кроме этого README и самого `.gitignore`. Не используйте `git add -f` для данных, форм, манифестов или отчётов.
 3. Структура каталогов — организационное удобство, а не полноценная система разграничения доступа. Не предоставляйте оценщикам общий доступ к обеим папкам `submissions/assessor-a` и `submissions/assessor-b`. Передавайте каждому оценщику только его собственную форму через согласованный защищённый канал или отдельное защищённое пространство.
 4. Перед копированием источников завершите согласование scope, цели, периода, категорий данных, разрешений на обработку, доступа, срока хранения и удаления. Смотрите `admin/real-pilot-intake.md`, `admin/consent-and-data-handling-record.md` и `admin/REAL-PILOT-GATES.md`.
@@ -225,7 +225,7 @@ function createWorkspace(destination, options = {}) {
 
 function main(argv = process.argv.slice(2)) {
   if (argv.length !== 1) {
-    console.error("Использование: node tools/init-private-pilot-workspace.js <existing-parent>/absolute-private-workspace-outside-repository");
+    console.error("Использование: node tools/init-private-pilot-workspace.js <absolute-new-directory-with-existing-parent-outside-repository");
     return 2;
   }
 
