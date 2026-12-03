@@ -353,7 +353,7 @@ test("rejects two assessment paths that are hard links to the same physical file
 test("rejects protected file aliases using Windows separators", async () => {
   const f = await fixture();
   try {
-    f.rows[0].assessment_file = "pack\\\\evidence-manifest.json";
+    f.rows[0].assessment_file = "pack\\evidence-manifest.json";
     const result = await validateAssessmentRun(f.options);
     assert.equal(result.ok, false);
     assert.ok(result.errors.some(error => error.includes("не может совпадать с custody register, инструкцией или evidence manifest")));
