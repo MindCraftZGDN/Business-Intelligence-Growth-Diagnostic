@@ -7,6 +7,8 @@ const { spawnSync, execFileSync } = require("node:child_process");
 const core = require("../tools/bigo-core.js");
 const { parseCsv } = require("../tools/compare-pilot-assessments.js");
 const {
+  REQUIRED_CANDIDATE_COLUMNS,
+  REQUIRED_DECISION_COLUMNS,
   evaluatePrioritization,
   renderMarkdown,
   validatePrioritizationInputs
@@ -180,4 +182,19 @@ test("owner priority ranks must be unique positive integers", () => {
   invalid[1].owner_priority = "1";
   const errors = validatePrioritizationInputs(candidates, invalid, evidence);
   assert.ok(errors.some(error => error.includes("duplicate owner_priority 1")));
+});
+
+
+test("real-pilot CSV templates exactly match the prioritization CLI schema", () => {
+  const root = path.join(__dirname, "..");
+  const candidateHeader = fs.readFileSync(
+    path.join(root, "pilots/templates/opportunity-prioritization-template.csv"),
+    "utf8"
+  ).split(/\r?\n/, 1)[0].split(",");
+  const decisionHeader = fs.readFileSync(
+    path.join(root, "pilots/templates/owner-decision-log-template.csv"),
+    "utf8"
+  ).split(/\r?\n/, 1)[0].split(",");
+  assert.deepEqual(candidateHeader, REQUIRED_CANDIDATE_COLUMNS);
+  assert.deepEqual(decisionHeader, REQUIRED_DECISION_COLUMNS);
 });
