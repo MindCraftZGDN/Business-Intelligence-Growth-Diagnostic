@@ -588,18 +588,37 @@ if (!browserType) {
         buffer: Buffer.from(JSON.stringify(maliciousBackup))
       });
 
-      await page.waitForFunction(() => {
+      await page.waitForFunction(() => document.getElementById("import-file").value === "", null, { timeout: 5000 });
+      const importState = await page.evaluate(() => {
         const raw = localStorage.getItem("bigo_workbench_alpha_v4");
-        if (!raw) return false;
-        const saved = JSON.parse(raw);
-        return saved.priorities.length === 1 &&
-          saved.initiatives.length === 1 &&
-          saved.decisions.length === 1;
+        if (!raw) return { exists: false, value: null };
+        try {
+          const saved = JSON.parse(raw);
+          return {
+            exists: true,
+            priorities: saved.priorities && saved.priorities.length,
+            initiatives: saved.initiatives && saved.initiatives.length,
+            decisions: saved.decisions && saved.decisions.length
+          };
+        } catch (error) {
+          return { exists: true, parseError: String(error) };
+        }
       });
-      await page.waitForTimeout(150);
 
-      assert.ok(dialogs.some(item => item.message.includes("Проверка структуры пройдена")));
-      assert.ok(dialogs.some(item => item.message.includes("Импорт завершён")));
+      assert.ok(
+        dialogs.some(item => item.message.includes("Проверка структуры пройдена")),
+        "Импорт не дошёл до подтверждения: " + JSON.stringify({ dialogs, importState })
+      );
+      assert.ok(
+        dialogs.some(item => item.message.includes("Импорт завершён")),
+        "Импорт не завершился успешно: " + JSON.stringify({ dialogs, importState })
+      );
+      assert.deepEqual(
+        importState,
+        { exists: true, priorities: 1, initiatives: 1, decisions: 1 },
+        "Импорт не сохранил ожидаемые записи: " + JSON.stringify({ dialogs, importState })
+      );
+      await page.waitForTimeout(150);
 
       const rendered = await Promise.all([
         page.locator("#diagnostic-list").evaluate(el => el.textContent || ""),
