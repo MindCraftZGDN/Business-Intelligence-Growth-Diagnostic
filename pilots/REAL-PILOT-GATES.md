@@ -55,7 +55,7 @@
 
 Сам манифест также нужно защитить от подмены: зафиксируйте его SHA-256 отдельно в согласованном журнале/канале передачи. В PowerShell:
 ```powershell
-Get-FileHash .\\pack\\evidence-manifest.json -Algorithm SHA256
+Get-FileHash .\pack\evidence-manifest.json -Algorithm SHA256
 ```
 В Linux/macOS:
 ```bash
