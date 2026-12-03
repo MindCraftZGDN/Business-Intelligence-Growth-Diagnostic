@@ -74,8 +74,21 @@
 | Дата/время передачи формы | | |
 | Hash/ID исходной формы | | |
 
+- Assessor ID A / B (псевдонимизированные коды):
+- Компетенция A / B проверена:
+- Conflict disclosure A / B получен:
+- Conflict review status A / B:
+- Prior involvement disclosure A / B получен:
+- Prior involvement review status A / B:
+- Independence review reference:
+- Independence approved A / B:
+- Trusted evidence manifest SHA-256:
+- Instructions SHA-256:
+- Custody register file/version:
+- Валидатор независимого оценивания: pass / fail, UTC timestamp:
+- Hash/ID исходной формы A / B:
+- UTC timestamp получения формы A / B:
 - Запрет обсуждения до фиксации подтверждён:
-- Конфликт интересов/зависимость оценщиков проверены:
 
 ## 7. Сравнение и решение
 
