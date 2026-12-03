@@ -50,6 +50,7 @@ BI&GO не является готовым программным продукт
 - [Качество Workbench и управление данными](docs/16-product-quality-and-data-governance.md)
 - [Обезличенные пилотные сценарии](docs/17-anonymized-pilot-patterns.md)
 - [Отраслевые операционные модули](docs/18-operational-data-modules.md)
+- [Рабочая книга Excel 0.2.0-alpha](docs/19-excel-workbook.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип
 - [Расчётное ядро](tools/bigo-core.js)
 - [Регрессионные тесты расчётного ядра](tests/core.test.js)
@@ -64,6 +65,8 @@ BI&GO не является готовым программным продукт
 - [CSV: инициативы](templates/initiative-register.csv)
 - [CSV: словарь KPI](templates/kpi-dictionary.csv)
 - [Отраслевые модули и CSV-шаблоны](templates/modules/README.md)
+- [CSV: реестр выгод](templates/benefit-register.csv)
+- [CSV: реестр рисков](templates/risk-register.csv)
 - [Карточка бизнес-возможности](templates/opportunity-card.md)
 - [Карточка эксперимента](templates/experiment-card.md)
 - [Реестр инициатив](templates/initiative-register.md)
