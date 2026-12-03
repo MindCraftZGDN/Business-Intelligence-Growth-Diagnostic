@@ -5,19 +5,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const TEMPLATE_FILES = Object.freeze([
-  Object.freeze(["pilots/REAL-PILOT-GATES.md", "admin/REAL-PILOT-GATES.md"],
-  Object.freeze(["docs/25-independent-assessment-custody.md", "admin/INDEPENDENT-ASSESSMENT-CUSTODY.md"],
-  Object.freeze(["pilots/templates/real-pilot-intake.md", "admin/real-pilot-intake.md"],
-  Object.freeze(["pilots/templates/consent-and-data-handling-record.md", "admin/consent-and-data-handling-record.md"],
-  Object.freeze(["pilots/templates/independent-assessment-custody-template.csv", "admin/assessment-custody.csv"],
-  Object.freeze(["pilots/templates/independent-assessor-instructions.md", "admin/assessor-instructions.md"],
-  Object.freeze(["pilots/templates/owner-decision-log-template.csv", "admin/owner-decision-log.csv"],
-  Object.freeze(["pilots/templates/evidence-register-template.csv", "pack/evidence-register.csv"],
-  Object.freeze(["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-a/diagnostic-assessment.csv"],
-  Object.freeze(["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-b/diagnostic-assessment.csv"],
-  Object.freeze(["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-a/opportunity-prioritization.csv"],
-  Object.freeze(["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-b/opportunity-prioritization.csv"]
-];
+  Object.freeze(["pilots/REAL-PILOT-GATES.md", "admin/REAL-PILOT-GATES.md"]),
+  Object.freeze(["docs/25-independent-assessment-custody.md", "admin/INDEPENDENT-ASSESSMENT-CUSTODY.md"]),
+  Object.freeze(["pilots/templates/real-pilot-intake.md", "admin/real-pilot-intake.md"]),
+  Object.freeze(["pilots/templates/consent-and-data-handling-record.md", "admin/consent-and-data-handling-record.md"]),
+  Object.freeze(["pilots/templates/independent-assessment-custody-template.csv", "admin/assessment-custody.csv"]),
+  Object.freeze(["pilots/templates/independent-assessor-instructions.md", "admin/assessor-instructions.md"]),
+  Object.freeze(["pilots/templates/owner-decision-log-template.csv", "admin/owner-decision-log.csv"]),
+  Object.freeze(["pilots/templates/evidence-register-template.csv", "pack/evidence-register.csv"]),
+  Object.freeze(["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-a/diagnostic-assessment.csv"]),
+  Object.freeze(["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-b/diagnostic-assessment.csv"]),
+  Object.freeze(["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-a/opportunity-prioritization.csv"]),
+  Object.freeze(["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-b/opportunity-prioritization.csv"])
+]);
 
 const DIRECTORY_PATHS = Object.freeze([
   "admin",
