@@ -68,6 +68,10 @@ BI&GO не является готовым программным продукт
 - [Тесты двойной приоритизации](tests/pilot-prioritization-comparison.test.js)
 - [Тесты приоритизации](tests/pilot-prioritization.test.js)
 - [Манифест состава evidence pack и SHA-256](tools/pilot-evidence-manifest.js)
+- [Валидатор независимого оценивания](tools/validate-independent-assessment-run.js)
+- [Шаблон custody register](pilots/templates/independent-assessment-custody-template.csv)
+- [Инструкция независимому оценщику](pilots/templates/independent-assessor-instructions.md)
+- [Тесты независимого оценивания](tests/independent-assessment-custody.test.js)
 - [Тесты манифеста evidence pack](tests/pilot-evidence-manifest.test.js)
 - [Тесты компаратора пилота](tests/pilot-comparison.test.js)
 - [Модель угроз и проект защиты локальных данных](docs/22-local-data-threat-model-and-session-lock-design.md) — архитектурный проект, не реализовано
