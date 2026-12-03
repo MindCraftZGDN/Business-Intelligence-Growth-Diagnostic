@@ -36,8 +36,8 @@ function safeMarkdownText(value) {
     .split(String.fromCharCode(13)).join(" ")
     .split(String.fromCharCode(10)).join(" ");
   const entities = flattened.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const special = "\\\\*_{}[]()!#|" + String.fromCharCode(96);
-  return Array.from(entities, char => special.includes(char) ? "\\\\" + char : char).join("");
+  const special = "\\*_{}[]()!#|" + String.fromCharCode(96);
+  return Array.from(entities, char => special.includes(char) ? "\\" + char : char).join("");
 }
 
 function comparisonPreamble({
