@@ -153,3 +153,6 @@ BI&GO помогает структурировать управленчески
 - адаптацию к мобильным экранам шириной 320 и 360 px.
 
 Локальный запуск на Node.js 24: установите инструменты командой `npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1`, затем нужный движок: `npx playwright install --only-shell chromium`, `npx playwright install firefox` или для WebKit — сначала `npx playwright install-deps webkit`, затем `npx playwright install webkit` и выполните `node --test tests/workbench-browser.test.js`. Быстрый набор `node --test tests/*.test.js` пропускает браузерные сценарии, когда Playwright не установлен.
+
+
+Реальный двойной пилот дополнительно требует, чтобы файл evidence register, используемый компаратором, был включён в тот же frozen evidence manifest; это проверяется командой custody validator.

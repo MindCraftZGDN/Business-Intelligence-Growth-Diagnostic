@@ -125,3 +125,6 @@ node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUST
 - [Локальный валидатор](../tools/validate-independent-assessment-run.js)
 
 Валидатор требует доверенный SHA-256 не только evidence manifest, но и самого custody register. Hash журнала фиксируется отдельно после финализации файла. UTC-время проверки manifest для каждого оценщика должно предшествовать его отправке.
+
+
+В Gate 3 валидатор также требует указать evidence register; он проверяет, что именно этот реестр входит в тот же frozen manifest, который подтвердили оба оценщика. Это защищает от передачи компаратору посторонней версии реестра источников.

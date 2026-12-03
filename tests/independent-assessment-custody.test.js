@@ -39,11 +39,15 @@ function toCsv(rows) {
 async function fixture() {
   const root = makeTempRoot();
   writeFile(root, "pack/E01.csv", "source_id,title\nE01,Aggregated operational facts\n");
+  writeFile(root, "pack/evidence-register.csv", "source_id,title,period,limitations\nE01,Aggregated operational facts,2025,No person-level data\n");
   writeFile(root, "instructions.md", "# Frozen assessor instructions\nVersion 1.0\n");
   writeFile(root, "submissions/assessor-a.csv", "area_id,score\nD01,3\n");
   writeFile(root, "submissions/assessor-b.csv", "area_id,score\nD01,4\n");
 
-  const manifest = await createManifest(root, "pack/evidence-manifest.json", ["pack/E01.csv"]);
+  const manifest = await createManifest(root, "pack/evidence-manifest.json", [
+    "pack/E01.csv",
+    "pack/evidence-register.csv"
+  ]);
   writeManifest(root, "pack/evidence-manifest.json", manifest);
   const manifestHash = (await hashFile(safeResolve(root, "pack/evidence-manifest.json"))).sha256;
   const instructionsHash = (await hashFile(safeResolve(root, "instructions.md"))).sha256;
@@ -104,7 +108,8 @@ async function fixture() {
       },
       instructionsPath: "instructions.md",
       evidenceManifestPath: "pack/evidence-manifest.json",
-      trustedManifestSha256: manifestHash
+      trustedManifestSha256: manifestHash,
+      evidenceRegisterPath: "pack/evidence-register.csv"
     }
   };
 }
@@ -272,7 +277,8 @@ test("CLI validates a custody register and fails after a submission is modified"
       f.instructionsPath,
       f.manifestPath,
       f.manifestHash,
-      trustedCustodyHash
+      trustedCustodyHash,
+      f.options.evidenceRegisterPath
     ];
     const ok = spawnSync(process.execPath, args, { cwd: f.root, encoding: "utf8" });
     assert.equal(ok.status, 0, ok.stderr);
@@ -288,16 +294,21 @@ test("CLI validates a custody register and fails after a submission is modified"
   }
 });
 
-test("CLI requires the trusted custody hash as well as the manifest hash", async () => {
+test("CLI requires the evidence register path after both trusted hashes", async () => {
   const f = await fixture();
   try {
     writeFile(f.root, "custody.csv", toCsv(f.rows));
     const script = path.join(__dirname, "..", "tools", "validate-independent-assessment-run.js");
     const failed = spawnSync(process.execPath, [
-      script, "custody.csv", "instructions.md", "pack/evidence-manifest.json", f.manifestHash
+      script,
+      "custody.csv",
+      "instructions.md",
+      "pack/evidence-manifest.json",
+      f.manifestHash,
+      f.options.trustedCustodySha256
     ], { cwd: f.root, encoding: "utf8" });
     assert.equal(failed.status, 2);
-    assert.match(failed.stderr, /trusted-custody-sha256/);
+    assert.match(failed.stderr, /evidence-register\.csv/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -362,6 +373,22 @@ test("rejects protected file aliases using Windows separators", async () => {
   }
 });
 
+
+test("rejects an evidence register that is not listed in the trusted manifest", async () => {
+  const f = await fixture();
+  try {
+    writeFile(f.root, "outside-register.csv", "source_id,title\nE999,Unfrozen input\n");
+    const result = await validateAssessmentRun({
+      ...f.options,
+      evidenceRegisterPath: "outside-register.csv"
+    });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("Evidence register не включён в доверенный frozen evidence manifest")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test("rejects an assessment file that aliases the instruction file", async () => {
   const f = await fixture();
   try {
@@ -384,7 +411,8 @@ test("CLI rejects a modified custody register before processing submissions", as
     writeFile(f.root, "custody.csv", original.replace("ASSESSOR-A", "ASSESSOR-X"));
     const script = path.join(__dirname, "..", "tools", "validate-independent-assessment-run.js");
     const result = spawnSync(process.execPath, [
-      script, "custody.csv", f.instructionsPath, f.manifestPath, f.manifestHash, trustedCustodyHash
+      script, "custody.csv", f.instructionsPath, f.manifestPath, f.manifestHash,
+      trustedCustodyHash, f.options.evidenceRegisterPath
     ], { cwd: f.root, encoding: "utf8" });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /SHA-256 custody register не совпадает с доверенным значением/);
