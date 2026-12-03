@@ -256,7 +256,7 @@ test("manifest rejects path collisions that differ only by case or Unicode norma
     ...base,
     files: [
       { path: "évidence.csv", sizeBytes: 1, sha256: digest },
-      { path: "e\\u0301vidence.csv", sizeBytes: 1, sha256: digest }
+      { path: "e" + String.fromCharCode(0x0301) + "vidence.csv", sizeBytes: 1, sha256: digest }
     ]
   };
   assert.ok(validateManifest(caseCollision)
