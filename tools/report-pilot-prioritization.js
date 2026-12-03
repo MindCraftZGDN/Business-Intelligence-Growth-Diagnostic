@@ -247,7 +247,9 @@ function renderMarkdown(report, options = {}) {
   for (const row of report.candidates.filter(item => item.score === null)) {
     lines.push("| " + [
       row.opportunity_id, row.title,
-      row.scenario_only === "Да" ? "Стресс-тест, не факт P-001" : "Кандидат",
+      row.scenario_only === "Да"
+        ? (synthetic ? "Стресс-тест, не факт P-001" : "Сценарий, не наблюдавшийся факт")
+        : "Кандидат",
       row.status, row.riskGate, row.risk_review, row.next_test
     ].map(md).join(" | ") + " |");
   }
