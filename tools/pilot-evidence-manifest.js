@@ -9,7 +9,10 @@ const MANIFEST_SCHEMA_VERSION = 1;
 const HASH_ALGORITHM = "SHA-256";
 
 function normalizeRelativePath(value) {
-  const raw = String(value || "").replace(/\\/g, "/");
+  if (typeof value !== "string") {
+    throw new Error("Путь должен быть строкой.");
+  }
+  const raw = value.replace(/\\/g, "/");
   if (/[\x00-\x1F\x7F]/.test(raw)) {
     throw new Error("Путь не должен содержать управляющие символы.");
   }
