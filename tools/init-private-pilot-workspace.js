@@ -13,8 +13,8 @@ const TEMPLATE_FILES = [
   ["pilots/templates/independent-assessor-instructions.md", "admin/assessor-instructions.md"],
   ["pilots/templates/owner-decision-log-template.csv", "admin/owner-decision-log.csv"],
   ["pilots/templates/evidence-register-template.csv", "pack/evidence-register.csv"],
-  ["pilots/synthetic-case-p001/assessment-template.csv", "submissions/assessor-a/diagnostic-assessment.csv"],
-  ["pilots/synthetic-case-p001/assessment-template.csv", "submissions/assessor-b/diagnostic-assessment.csv"],
+  ["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-a/diagnostic-assessment.csv"],
+  ["pilots/templates/diagnostic-assessment-template.csv", "submissions/assessor-b/diagnostic-assessment.csv"],
   ["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-a/opportunity-prioritization.csv"],
   ["pilots/templates/independent-opportunity-prioritization-template.csv", "submissions/assessor-b/opportunity-prioritization.csv"]
 ];
@@ -181,9 +181,11 @@ function createWorkspace(destination, options = {}) {
   const templates = readTemplates(realRepoRoot);
   const workspaceRoot = resolveNewWorkspace(destination, realRepoRoot);
   const createdFiles = [];
+  let workspaceCreated = false;
 
   try {
     fs.mkdirSync(workspaceRoot, { mode: 0o700 });
+    workspaceCreated = true;
     for (const relative of DIRECTORY_PATHS) {
       fs.mkdirSync(path.join(workspaceRoot, relative), { mode: 0o700 });
     }
@@ -212,7 +214,11 @@ function createWorkspace(destination, options = {}) {
       files: createdFiles
     };
   } catch (error) {
-    fs.rmSync(workspaceRoot, { recursive: true, force: true });
+    // Never remove a path that this process did not successfully create.
+    // Another process may win the mkdir race after the preflight check.
+    if (workspaceCreated) {
+      fs.rmSync(workspaceRoot, { recursive: true, force: true });
+    }
     throw error;
   }
 }
