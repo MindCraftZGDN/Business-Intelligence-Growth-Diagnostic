@@ -350,9 +350,9 @@ if (!browserType) {
   });
 
 
-  test("Мобильная ширина не создаёт горизонтальную прокрутку страницы", async () => {
+  test("Мобильная ширина 360/320 px не создаёт горизонтальную прокрутку страницы", async () => {
     await withPage(async page => {
-      const checkLayout = async section => {
+      const checkLayout = async (section, width) => {
         const dimensions = await page.evaluate(() => ({
           viewport: document.documentElement.clientWidth,
           document: document.documentElement.scrollWidth,
@@ -360,25 +360,28 @@ if (!browserType) {
         }));
         assert.ok(
           dimensions.document <= dimensions.viewport + 1,
-          "Горизонтальное переполнение в разделе " + section + ": " + JSON.stringify(dimensions)
+          "Горизонтальное переполнение в разделе " + section + " при ширине " + width + " px: " + JSON.stringify(dimensions)
         );
       };
 
-      await checkLayout("Обзор");
-      for (const [tab, label] of [
+      const sections = [
+        ["overview", "Обзор"],
         ["diagnostic", "Диагностика"],
         ["finance", "Экономика"],
         ["opportunities", "Возможности"],
         ["initiatives", "Инициативы"],
         ["decisions", "Журнал решений"]
-      ]) {
-        await page.locator('button[data-tab="' + tab + '"]').click();
-        await checkLayout(label);
-      }
+      ];
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const [tab, label] of sections) {
+          await page.locator('button[data-tab="' + tab + '"]').click();
+          await checkLayout(label, width);
+        }
 
-      await page.locator('button[data-tab="finance"]').click();
-      const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
-      assert.ok(financeWidth > 0 && financeWidth < 360, "Финансовые поля должны адаптироваться к узкому экрану.");
+        const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
+        assert.ok(financeWidth > 0 && financeWidth < width, "Финансовые поля должны адаптироваться к ширине " + width + " px.");
+      }
     }, null, { width: 360, height: 800 });
   });
 
