@@ -292,6 +292,12 @@ test("import validation rejects future and inconsistent schema versions", () => 
   assert.ok(mismatch.errors.some(message => message.includes("не совпадают")));
 });
 
+test("import validation returns a clear error for a null data block", () => {
+  const result = core.validateImportPayload({ schemaVersion: 4, data: null });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(message => message.includes("data")));
+});
+
 test("import validation rejects non-object collection records", () => {
   const payload = {
     schemaVersion: 4,
