@@ -217,7 +217,7 @@ test("runner rejects a different evidence register and creates no report", async
     const result = runCli(f, { evidenceRegisterPath: "outside-register.csv" });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /не включён в доверенный frozen evidence manifest/i);
-    assert.match(result.stderr, /Отчёт не создан/);
+    assert.match(result.stderr, /отчёт не создан/i);
     assert.equal(fs.existsSync(path.join(f.root, "comparison.md")), false);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
