@@ -43,7 +43,12 @@ test("creates a private workspace outside the public repository from blank templ
     assert.match(workspaceReadme, /```bash/);
     assert.match(workspaceReadme, /```powershell/);
     assert.match(workspaceReadme, /TRUSTED_MANIFEST_SHA256/);
+    assert.match(workspaceReadme, /TRUSTED_CUSTODY_SHA256/);
     assert.match(workspaceReadme, /BIGO_REPO/);
+    const markdownFenceLines = workspaceReadme.split(/\\r?\\n/)
+      .filter(line => line.startsWith("```"));
+    assert.equal(markdownFenceLines.length, 10);
+    assert.equal(markdownFenceLines.length % 2, 0);
 
     const evidenceRegister = fs.readFileSync(
       path.join(destination, "pack/evidence-register.csv"), "utf8"
