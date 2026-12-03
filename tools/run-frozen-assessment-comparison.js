@@ -31,7 +31,16 @@ function findManifestFile(manifestResult, relativePath) {
   }) || null;
 }
 
-function comparisonPreamble({ mode, manifestHash, custodyHash, registerPath, formAHash, formBHash }) {
+function comparisonPreamble({
+  mode,
+  manifestHash,
+  custodyHash,
+  registerPath,
+  registerHash,
+  instructionsHash,
+  formAHash,
+  formBHash
+}) {
   return [
     "# BI&GO — проверенное сравнение независимых оценок",
     "",
@@ -39,6 +48,8 @@ function comparisonPreamble({ mode, manifestHash, custodyHash, registerPath, for
     "- SHA-256 evidence manifest: " + manifestHash,
     "- SHA-256 custody register: " + custodyHash,
     "- Проверенный evidence register: " + registerPath,
+    "- SHA-256 evidence register: " + registerHash,
+    "- SHA-256 инструкции: " + instructionsHash,
     "- SHA-256 формы A: " + formAHash,
     "- SHA-256 формы B: " + formBHash,
     "",
@@ -183,6 +194,8 @@ async function runFrozenComparison(options) {
       manifestHash: manifestResult.manifestSha256,
       custodyHash: custodyResult.custodyRegisterSha256,
       registerPath: pathKey(evidenceRegisterPath),
+      registerHash: evidenceHash,
+      instructionsHash,
       formAHash: formHashes.A,
       formBHash: formHashes.B
     }) + markdown
