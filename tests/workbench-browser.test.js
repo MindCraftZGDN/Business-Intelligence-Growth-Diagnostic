@@ -7,15 +7,18 @@ const path = require("node:path");
 const http = require("node:http");
 const core = require("../tools/bigo-core.js");
 
-let chromium = null;
+let playwright = null;
 try {
-  ({ chromium } = require("playwright"));
+  playwright = require("playwright");
 } catch {
   // Playwright is optional for the fast Node-only suite; CI installs it in the browser job.
 }
 
-if (!chromium) {
-  test("Workbench browser E2E prerequisites", { skip: "Playwright не установлен; браузерные сценарии выполняются отдельной CI-задачей." }, () => {});
+const browserName = process.env.BIGO_BROWSER || "chromium";
+const browserType = playwright && playwright[browserName];
+
+if (!browserType) {
+  test("Workbench browser E2E prerequisites", { skip: "Playwright не установлен или не выбран поддерживаемый браузер; сценарии выполняются отдельной CI-задачей." }, () => {});
 } else {
   const toolsDir = path.join(__dirname, "..", "tools");
   let server;
@@ -52,7 +55,7 @@ if (!chromium) {
     });
     const address = server.address();
     baseUrl = "http://127.0.0.1:" + address.port;
-    browser = await chromium.launch({ headless: true });
+    browser = await browserType.launch({ headless: true });
   });
 
   test.after(async () => {
@@ -60,8 +63,11 @@ if (!chromium) {
     if (server) await new Promise(resolve => server.close(resolve));
   });
 
-  async function withPage(run, beforeNavigation) {
-    const context = await browser.newContext({ acceptDownloads: true });
+  async function withPage(run, beforeNavigation, viewport) {
+    const context = await browser.newContext({
+      acceptDownloads: true,
+      viewport: viewport || { width: 1280, height: 800 }
+    });
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
@@ -225,7 +231,7 @@ if (!chromium) {
 
   test("Повреждённое локальное хранилище сохраняется в recovery backup и показывает предупреждение", async () => {
     await withPage(async page => {
-      const warning = await page.locator('main [role="alert"]').innerText();
+      const warning = await page.locator('main > .notice[role="alert"]').innerText();
       assert.match(warning, /Не удалось прочитать локальную запись/);
       const backup = await page.evaluate(() => localStorage.getItem("bigo_workbench_recovery_backup_bigo_workbench_alpha_v4"));
       assert.equal(backup, "{broken-json");
@@ -235,4 +241,245 @@ if (!chromium) {
       });
     });
   });
+
+  test("Навигация по вкладкам работает с клавиатуры и сохраняет ARIA-состояние", async () => {
+    await withPage(async page => {
+      const overview = page.locator("#tab-overview");
+      const diagnostic = page.locator("#tab-diagnostic");
+      const finance = page.locator("#tab-finance");
+      const decisions = page.locator("#tab-decisions");
+      const initiatives = page.locator("#tab-initiatives");
+
+      await overview.focus();
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await diagnostic.getAttribute("aria-selected"), "true");
+      assert.equal(await diagnostic.getAttribute("tabindex"), "0");
+      assert.equal(await page.locator("#diagnostic").getAttribute("aria-labelledby"), "tab-diagnostic");
+
+      await page.keyboard.press("End");
+      assert.equal(await decisions.getAttribute("aria-selected"), "true");
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await initiatives.getAttribute("aria-selected"), "true");
+
+      await finance.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await finance.getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator("#finance").getAttribute("role"), "tabpanel");
+    });
+  });
+
+  test("Резервная копия полностью восстанавливает финансовое состояние", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+      await page.locator("#f-conv").fill("50");
+      await page.locator("#f-aov").fill("25");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-json").click();
+      const download = await downloadPromise;
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const backupText = Buffer.concat(chunks).toString("utf8");
+      const backup = JSON.parse(backupText);
+      assert.equal(backup.data.finance.leads, 12);
+
+      await page.locator("#f-leads").fill("99");
+      const dialogs = [];
+      page.on("dialog", async dialog => {
+        dialogs.push({ type: dialog.type(), message: dialog.message() });
+        await dialog.accept();
+      });
+      await page.locator("#import-file").setInputFiles({
+        name: "roundtrip-backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(backupText)
+      });
+
+      await page.waitForFunction(() => {
+        const raw = localStorage.getItem("bigo_workbench_alpha_v4");
+        return raw && JSON.parse(raw).finance.leads === 12;
+      });
+      await page.locator('button[data-tab="finance"]').click();
+      assert.equal(await page.locator("#f-leads").inputValue(), "12");
+      assert.equal(await page.locator("#f-conv").inputValue(), "50");
+      assert.equal(await page.locator("#f-aov").inputValue(), "25");
+      assert.ok(dialogs.some(item => item.message.includes("Проверка структуры пройдена")));
+      assert.ok(dialogs.some(item => item.message.includes("Импорт завершён")));
+    });
+  });
+
+  test("Интерфейс проходит автоматическую проверку WCAG 2.2 AA", async () => {
+    const axePath = require.resolve("axe-core");
+    await withPage(async page => {
+      await page.addScriptTag({ path: axePath });
+      const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+      const scan = async view => {
+        const violations = await page.evaluate(async selectedTags => {
+          const result = await window.axe.run(document, {
+            runOnly: { type: "tag", values: selectedTags }
+          });
+          return result.violations.map(violation => ({
+            id: violation.id,
+            impact: violation.impact,
+            help: violation.help,
+            nodes: violation.nodes.map(node => ({
+              target: node.target,
+              summary: node.failureSummary
+            }))
+          }));
+        }, tags);
+        assert.deepEqual(violations, [], "Нарушения доступности в разделе " + view + ": " + JSON.stringify(violations, null, 2));
+      };
+
+      const sections = [
+        ["diagnostic", "Диагностика"],
+        ["finance", "Экономика"],
+        ["opportunities", "Возможности"],
+        ["initiatives", "Инициативы и выгоды"],
+        ["decisions", "Журнал решений"]
+      ];
+      await scan("Обзор");
+      for (const [tab, label] of sections) {
+        await page.locator('button[data-tab="' + tab + '"]').click();
+        await scan(label);
+      }
+    });
+  });
+
+
+  test("Мобильная ширина 360/320 px не создаёт горизонтальную прокрутку страницы", async () => {
+    await withPage(async page => {
+      const checkLayout = async (section, width) => {
+        const dimensions = await page.evaluate(() => ({
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth,
+          body: document.body.scrollWidth
+        }));
+        assert.ok(
+          dimensions.document <= dimensions.viewport + 1,
+          "Горизонтальное переполнение в разделе " + section + " при ширине " + width + " px: " + JSON.stringify(dimensions)
+        );
+      };
+
+      const sections = [
+        ["overview", "Обзор"],
+        ["diagnostic", "Диагностика"],
+        ["finance", "Экономика"],
+        ["opportunities", "Возможности"],
+        ["initiatives", "Инициативы"],
+        ["decisions", "Журнал решений"]
+      ];
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const [tab, label] of sections) {
+          await page.locator('button[data-tab="' + tab + '"]').click();
+          await checkLayout(label, width);
+        }
+
+        await page.locator('button[data-tab="finance"]').click();
+        const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
+        assert.ok(financeWidth > 0 && financeWidth < width, "Финансовые поля должны адаптироваться к ширине " + width + " px.");
+      }
+    }, null, { width: 360, height: 800 });
+  });
+
+  test("Зашифрованная копия не раскрывает данные и полностью восстанавливается", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+      await page.locator("#f-conv").fill("50");
+      await page.locator("#f-aov").fill("25");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-encrypted-json").click();
+      await page.locator("#backup-passphrase").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-confirm").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+
+      const download = await downloadPromise;
+      assert.equal(download.suggestedFilename(), "bigo-encrypted-backup-v1.json");
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const encryptedText = Buffer.concat(chunks).toString("utf8");
+      const envelope = JSON.parse(encryptedText);
+
+      assert.equal(envelope.format, "bigo-encrypted-backup");
+      assert.equal(envelope.encryptionVersion, 1);
+      assert.equal(envelope.kdf.iterations, 600000);
+      assert.equal(envelope.cipher.name, "AES-GCM");
+      assert.equal(envelope.cipher.keyLength, 256);
+      assert.equal(envelope.kdf.salt.length, 24);
+      assert.equal(envelope.cipher.iv.length, 16);
+      assert.equal(encryptedText.includes('"finance"'), false, "Открытые финансовые данные не должны попадать в зашифрованный JSON.");
+      assert.equal(encryptedText.includes("BI&GO-Long-Backup-Phrase-2026!"), false, "Пароль не должен попадать в файл.");
+
+      await page.locator("#f-leads").fill("99");
+      const dialogs = [];
+      page.on("dialog", async dialog => {
+        dialogs.push(dialog.message());
+        await dialog.accept();
+      });
+      await page.locator("#import-file").setInputFiles({
+        name: "bigo-encrypted-backup-v1.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(encryptedText)
+      });
+
+      await page.locator("#backup-passphrase").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      await page.waitForFunction(() => {
+        const raw = localStorage.getItem("bigo_workbench_alpha_v4");
+        return raw && JSON.parse(raw).finance.leads === 12;
+      });
+
+      await page.locator('button[data-tab="finance"]').click();
+      assert.equal(await page.locator("#f-leads").inputValue(), "12");
+      assert.equal(await page.locator("#f-conv").inputValue(), "50");
+      assert.equal(await page.locator("#f-aov").inputValue(), "25");
+      assert.ok(dialogs.some(message => message.includes("Проверка структуры пройдена")));
+      assert.ok(dialogs.some(message => message.includes("Импорт завершён")));
+    });
+  });
+
+  test("Неверный пароль не меняет существующее состояние", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-encrypted-json").click();
+      await page.locator("#backup-passphrase").fill("Correct-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-confirm").fill("Correct-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      const download = await downloadPromise;
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const encryptedText = Buffer.concat(chunks).toString("utf8");
+
+      await page.locator("#f-leads").fill("77");
+      const before = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      const alertPromise = page.waitForEvent("dialog");
+      await page.locator("#import-file").setInputFiles({
+        name: "wrong-passphrase.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(encryptedText)
+      });
+      await page.locator("#backup-passphrase").fill("Wrong-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      const alert = await alertPromise;
+      assert.equal(alert.type(), "alert");
+      assert.match(alert.message(), /Не удалось расшифровать копию/);
+      await alert.accept();
+
+      const after = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      assert.equal(after, before, "Неверный пароль не должен менять данные пользователя.");
+      assert.equal(await page.locator("#f-leads").inputValue(), "77");
+    });
+  });
+
 }

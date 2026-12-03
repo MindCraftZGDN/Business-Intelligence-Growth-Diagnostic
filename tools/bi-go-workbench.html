@@ -24,7 +24,12 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 input,select,textarea{width:100%;border:1px solid #cbd7de;border-radius:8px;padding:9px;background:#fff;color:var(--text);font:inherit}
 textarea{min-height:68px;resize:vertical}.field{display:flex;flex-direction:column;gap:5px;margin:8px 0}.field label{font-size:13px;font-weight:650;color:#405462}
 .formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.scorebar{height:9px;border-radius:8px;background:#e8eef1;overflow:hidden}.scorebar>span{display:block;height:100%;background:var(--teal)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+dialog{width:min(460px,calc(100vw - 28px));max-width:100%;border:1px solid var(--line);border-radius:14px;padding:20px;color:var(--text);box-shadow:0 18px 60px #102b3d35}
+dialog::backdrop{background:#102b3d80}
+dialog form h2{margin:0 0 8px}
+dialog [role="alert"]{color:#982727;font-size:13px}
+.scorebar{height:9px;border-radius:8px;background:#e8eef1;overflow:hidden}.scorebar>span{display:block;height:100%;background:var(--teal)}
 .tag{display:inline-block;border-radius:99px;padding:3px 8px;background:#e8eff2;font-size:11px;font-weight:700}.tag.good{background:var(--green);color:#1f6842}.tag.warn{background:var(--amber);color:#745512}.tag.bad{background:var(--red);color:#8b2929}
 .section-note{background:#f0f5f7;padding:10px 12px;border-radius:9px;color:#4f6573;font-size:13px;margin:10px 0}
 .metric{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.metric strong{font-variant-numeric:tabular-nums}
@@ -40,24 +45,44 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
   <p>Диагностика · экономика · возможности · выгоды · исполнение</p>
 </header>
 <main>
-  <div class="notice"><strong>Alpha-инструмент.</strong> Данные хранятся локально в браузере и не синхронизируются с сервером. Не вводите персональные данные, клиентские выгрузки, коммерческую тайну или секреты. Экспортируйте резервную копию JSON. Это не бухгалтерская система, не аудит и не финансовый прогноз.</div>
+  <div class="notice"><strong>Alpha-инструмент.</strong> Данные хранятся локально в браузере и не синхронизируются с сервером. Не вводите персональные данные, клиентские выгрузки, коммерческую тайну или секреты. Обычная JSON-копия не зашифрована; для защиты файла используйте «Зашифрованную копию» и храните пароль отдельно. Зашифрованный экспорт не шифрует данные в активной сессии или localStorage. Это не бухгалтерская система, не аудит и не финансовый прогноз.</div>
   <div class="actions">
-    <button class="secondary" id="export-json">Резервная копия JSON</button>
-    <button class="secondary" id="import-json">Импорт JSON</button>
-    <button class="secondary" id="export-csv">Экспорт инициатив CSV</button>
-    <button class="danger" id="reset">Очистить локальные данные</button>
+    <button class="secondary" id="export-json" type="button">Резервная копия JSON</button>
+    <button class="secondary" id="export-encrypted-json" type="button">Зашифрованная копия</button>
+    <button class="secondary" id="import-json" type="button">Импорт JSON</button>
+    <button class="secondary" id="export-csv" type="button">Экспорт инициатив CSV</button>
+    <button class="danger" id="reset" type="button">Очистить локальные данные</button>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
-  <nav class="tabs" aria-label="Разделы Workbench">
-    <button class="tab active" data-tab="overview" aria-selected="true">Обзор</button>
-    <button class="tab" data-tab="diagnostic" aria-selected="false">Диагностика</button>
-    <button class="tab" data-tab="finance" aria-selected="false">Экономика</button>
-    <button class="tab" data-tab="opportunities" aria-selected="false">Возможности</button>
-    <button class="tab" data-tab="initiatives" aria-selected="false">Инициативы и выгоды</button>
-    <button class="tab" data-tab="decisions" aria-selected="false">Журнал решений</button>
-  </nav>
+  <dialog id="backup-passphrase-dialog" aria-labelledby="backup-passphrase-title" aria-describedby="backup-passphrase-help">
+    <form id="backup-passphrase-form" method="dialog">
+      <h2 id="backup-passphrase-title">Пароль резервной копии</h2>
+      <p id="backup-passphrase-help" class="muted">Используйте длинную уникальную парольную фразу. BI&GO не хранит её и не может восстановить забытый пароль.</p>
+      <div class="field">
+        <label for="backup-passphrase">Парольная фраза</label>
+        <input id="backup-passphrase" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+      </div>
+      <div class="field" id="backup-passphrase-confirm-wrap">
+        <label for="backup-passphrase-confirm">Повторите пароль</label>
+        <input id="backup-passphrase-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="1024">
+      </div>
+      <p id="backup-passphrase-error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="secondary" id="backup-passphrase-cancel" type="button">Отмена</button>
+        <button class="primary" id="backup-passphrase-submit" type="submit">Продолжить</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="tabs" role="tablist" aria-label="Разделы Workbench" aria-orientation="horizontal">
+    <button class="tab active" id="tab-overview" type="button" role="tab" aria-controls="overview" aria-selected="true" tabindex="0" data-tab="overview">Обзор</button>
+    <button class="tab" id="tab-diagnostic" type="button" role="tab" aria-controls="diagnostic" aria-selected="false" tabindex="-1" data-tab="diagnostic">Диагностика</button>
+    <button class="tab" id="tab-finance" type="button" role="tab" aria-controls="finance" aria-selected="false" tabindex="-1" data-tab="finance">Экономика</button>
+    <button class="tab" id="tab-opportunities" type="button" role="tab" aria-controls="opportunities" aria-selected="false" tabindex="-1" data-tab="opportunities">Возможности</button>
+    <button class="tab" id="tab-initiatives" type="button" role="tab" aria-controls="initiatives" aria-selected="false" tabindex="-1" data-tab="initiatives">Инициативы и выгоды</button>
+    <button class="tab" id="tab-decisions" type="button" role="tab" aria-controls="decisions" aria-selected="false" tabindex="-1" data-tab="decisions">Журнал решений</button>
+  </div>
 
-  <section class="panel active" id="overview">
+  <section class="panel active" id="overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
     <h2>Общая картина</h2>
     <div class="grid">
       <div class="card span-3"><div class="label">Охват диагностики</div><div class="kpi" id="ov-coverage">0/9</div><div class="muted">Области с оценкой или обоснованным статусом «не применимо»</div></div>
@@ -77,14 +102,14 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
     </div>
   </section>
 
-  <section class="panel" id="diagnostic">
+  <section class="panel" id="diagnostic" role="tabpanel" aria-labelledby="tab-diagnostic" tabindex="0">
     <h2>Диагностика компании</h2>
     <p class="muted">Оценка зрелости 1–5 — описательный профиль, а не общий рейтинг бизнеса. Каждую оценку подтверждайте данными, наблюдением или интервью. Для неприменимой области укажите причину.</p>
     <div class="section-note">Шкала: 1 — реактивно; 2 — частично управляемо; 3 — определено и применяется; 4 — измеряется и улучшается; 5 — адаптивно. «Неизвестно» означает недостаток данных, а не низкую зрелость.</div>
     <div class="card"><div id="diagnostic-list"></div></div>
   </section>
 
-  <section class="panel" id="finance">
+  <section class="panel" id="finance" role="tabpanel" aria-labelledby="tab-finance" tabindex="0">
     <h2>Сценарная финансовая модель</h2>
     <p class="muted">Это упрощённый калькулятор одного продукта или сопоставимого среднего заказа. Он не заменяет P&L, баланс, Cash Flow, налоговый расчёт или полную финансовую модель.</p>
     <div class="grid">
@@ -110,7 +135,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
     </div>
   </section>
 
-  <section class="panel" id="opportunities">
+  <section class="panel" id="opportunities" role="tabpanel" aria-labelledby="tab-opportunities" tabindex="0">
     <h2>Возможности и предварительная приоритизация</h2>
     <p class="muted">Веса ниже — эвристика для первичного сравнения, а не научно валидированная шкала. Критические риски блокируют продвижение. Итоговый балл не утверждает инициативу автоматически.</p>
     <div class="card">
@@ -132,7 +157,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
     <div class="card" style="margin-top:14px"><div id="priority-table"></div></div>
   </section>
 
-  <section class="panel" id="initiatives">
+  <section class="panel" id="initiatives" role="tabpanel" aria-labelledby="tab-initiatives" tabindex="0">
     <h2>Инициативы и получение выгод</h2>
     <div class="section-note">Владелец инициативы отвечает за внедрение. Владелец выгоды отвечает за получение результата в бизнес-процессе. Это могут быть разные люди. Закрытие задач не означает, что выгода подтверждена.</div>
     <div class="card">
@@ -153,7 +178,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
     <div class="card" style="margin-top:14px"><div id="initiative-table"></div></div>
   </section>
 
-  <section class="panel" id="decisions">
+  <section class="panel" id="decisions" role="tabpanel" aria-labelledby="tab-decisions" tabindex="0">
     <h2>Журнал управленческих решений</h2>
     <p class="muted">Фиксируйте контекст, варианты, доказательства, утверждённое решение и дату пересмотра. Это помогает не переписывать основания решения задним числом.</p>
     <div class="card">
@@ -266,10 +291,31 @@ function save(){
 }
 function makeId(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(16).slice(2);}
 function setTab(name){
- document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.tab===name;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
+ document.querySelectorAll(".tab").forEach(b=>{
+  const active=b.dataset.tab===name;
+  b.classList.toggle("active",active);
+  b.setAttribute("aria-selected",String(active));
+  b.tabIndex=active?0:-1;
+ });
  document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===name));
 }
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+document.querySelectorAll(".tab").forEach(b=>{
+ b.addEventListener("click",()=>setTab(b.dataset.tab));
+ b.addEventListener("keydown",event=>{
+  const tabs=[...document.querySelectorAll(".tab")];
+  const index=tabs.indexOf(b);
+  let nextIndex=null;
+  if(event.key==="ArrowRight")nextIndex=(index+1)%tabs.length;
+  else if(event.key==="ArrowLeft")nextIndex=(index-1+tabs.length)%tabs.length;
+  else if(event.key==="Home")nextIndex=0;
+  else if(event.key==="End")nextIndex=tabs.length-1;
+  if(nextIndex===null)return;
+  event.preventDefault();
+  const next=tabs[nextIndex];
+  setTab(next.dataset.tab);
+  next.focus();
+ });
+});
 
 function renderDiagnostic(){
  const areas=Core.DIAGNOSTIC_AREAS;
@@ -431,13 +477,164 @@ function download(name,content,type){
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const BACKUP_MAX_PLAINTEXT_BYTES=5*1024*1024;
+const BACKUP_MAX_ENVELOPE_BYTES=7*1024*1024;
+const BACKUP_PBKDF2_ITERATIONS=600000;
+
+function backupCrypto(){
+ if(!window.isSecureContext || !window.crypto || !window.crypto.subtle){
+  throw new Error("Шифрование доступно только в защищённом контексте HTTPS или localhost и в браузере с поддержкой Web Crypto.");
+ }
+ return window.crypto.subtle;
+}
+function bytesToBase64(bytes){
+ let binary="";
+ const chunkSize=0x8000;
+ for(let offset=0;offset<bytes.length;offset+=chunkSize){
+  binary+=String.fromCharCode(...bytes.subarray(offset,offset+chunkSize));
+ }
+ return btoa(binary);
+}
+function base64ToBytes(value,label){
+ if(typeof value!=="string" || value.length>10*1024*1024 || value.length%4!==0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)){
+  throw new Error("Некорректное поле "+label+" в зашифрованной резервной копии.");
+ }
+ let binary;
+ try{binary=atob(value);}catch(e){throw new Error("Некорректное поле "+label+" в зашифрованной резервной копии.");}
+ return Uint8Array.from(binary,char=>char.charCodeAt(0));
+}
+async function deriveBackupKey(passphrase,salt){
+ const subtle=backupCrypto();
+ const encoder=new TextEncoder();
+ const material=await subtle.importKey("raw",encoder.encode(passphrase),"PBKDF2",false,["deriveKey"]);
+ return subtle.deriveKey(
+  {name:"PBKDF2",salt,iterations:BACKUP_PBKDF2_ITERATIONS,hash:"SHA-256"},
+  material,
+  {name:"AES-GCM",length:256},
+  false,
+  ["encrypt","decrypt"]
+ );
+}
+function requestBackupPassphrase(mode){
+ return new Promise(resolve=>{
+  const dialog=el("backup-passphrase-dialog");
+  const form=el("backup-passphrase-form");
+  const password=el("backup-passphrase");
+  const confirmation=el("backup-passphrase-confirm");
+  const confirmWrap=el("backup-passphrase-confirm-wrap");
+  const error=el("backup-passphrase-error");
+  const cancel=el("backup-passphrase-cancel");
+  const title=el("backup-passphrase-title");
+  const help=el("backup-passphrase-help");
+  const submit=el("backup-passphrase-submit");
+  let settled=false;
+  const finish=value=>{
+   if(settled)return;
+   settled=true;
+   form.removeEventListener("submit",onSubmit);
+   cancel.removeEventListener("click",onCancel);
+   dialog.removeEventListener("cancel",onDialogCancel);
+   password.value="";confirmation.value="";
+   dialog.close();
+   resolve(value);
+  };
+  const showError=message=>{error.textContent=message;error.hidden=false;};
+  const onSubmit=event=>{
+   event.preventDefault();
+   const value=password.value;
+   if(value.length<12){showError("Парольная фраза должна содержать не менее 12 символов.");password.focus();return;}
+   if(value.length>1024){showError("Парольная фраза слишком длинная.");password.focus();return;}
+   if(mode==="export" && value!==confirmation.value){
+    showError("Парольные фразы не совпадают.");confirmation.focus();return;
+   }
+   finish(value);
+  };
+  const onCancel=()=>finish(null);
+  const onDialogCancel=event=>{event.preventDefault();finish(null);};
+  title.textContent=mode==="export"?"Зашифровать резервную копию":"Открыть зашифрованную копию";
+  help.textContent=mode==="export"
+   ?"Придумайте длинную уникальную парольную фразу и сохраните её отдельно. BI&GO не хранит пароль и не сможет восстановить забытый пароль."
+   :"Введите парольную фразу, использованную при создании этой копии. Пароль не будет сохранён.";
+  confirmWrap.hidden=mode!=="export";
+  confirmation.required=mode==="export";
+  submit.textContent=mode==="export"?"Зашифровать и скачать":"Расшифровать и проверить";
+  error.hidden=true;error.textContent="";
+  form.addEventListener("submit",onSubmit);
+  cancel.addEventListener("click",onCancel);
+  dialog.addEventListener("cancel",onDialogCancel);
+  dialog.showModal();
+  password.focus();
+ });
+}
+async function encryptBackupPayload(plainText,passphrase){
+ const subtle=backupCrypto();
+ const encoder=new TextEncoder();
+ const plaintext=encoder.encode(plainText);
+ if(plaintext.byteLength>BACKUP_MAX_PLAINTEXT_BYTES)throw new Error("Данные превышают ограничение резервной копии 5 МБ.");
+ const salt=window.crypto.getRandomValues(new Uint8Array(16));
+ const iv=window.crypto.getRandomValues(new Uint8Array(12));
+ const key=await deriveBackupKey(passphrase,salt);
+ const encrypted=await subtle.encrypt({name:"AES-GCM",iv,tagLength:128},key,plaintext);
+ return {
+  format:"bigo-encrypted-backup",
+  encryptionVersion:1,
+  kdf:{name:"PBKDF2",hash:"SHA-256",iterations:BACKUP_PBKDF2_ITERATIONS,salt:bytesToBase64(salt)},
+  cipher:{name:"AES-GCM",keyLength:256,tagLength:128,iv:bytesToBase64(iv)},
+  ciphertext:bytesToBase64(new Uint8Array(encrypted))
+ };
+}
+function isEncryptedBackup(obj){
+ return isObject(obj) && obj.format==="bigo-encrypted-backup";
+}
+async function decryptBackupPayload(obj,passphrase){
+ const subtle=backupCrypto();
+ if(!isEncryptedBackup(obj) || obj.encryptionVersion!==1 ||
+   !isObject(obj.kdf) || obj.kdf.name!=="PBKDF2" || obj.kdf.hash!=="SHA-256" ||
+   obj.kdf.iterations!==BACKUP_PBKDF2_ITERATIONS ||
+   !isObject(obj.cipher) || obj.cipher.name!=="AES-GCM" || obj.cipher.keyLength!==256 || obj.cipher.tagLength!==128){
+  throw new Error("Формат или параметры зашифрованной резервной копии не поддерживаются.");
+ }
+ const salt=base64ToBytes(obj.kdf.salt,"salt");
+ const iv=base64ToBytes(obj.cipher.iv,"iv");
+ const ciphertext=base64ToBytes(obj.ciphertext,"ciphertext");
+ if(salt.byteLength!==16 || iv.byteLength!==12 || ciphertext.byteLength<16 || ciphertext.byteLength>BACKUP_MAX_ENVELOPE_BYTES){
+  throw new Error("Размеры криптографических полей зашифрованной копии некорректны.");
+ }
+ const key=await deriveBackupKey(passphrase,salt);
+ let plaintext;
+ try{
+  plaintext=await subtle.decrypt({name:"AES-GCM",iv,tagLength:128},key,ciphertext);
+ }catch(e){
+  throw new Error("Не удалось расшифровать копию. Проверьте парольную фразу и целостность файла.");
+ }
+ if(plaintext.byteLength>BACKUP_MAX_PLAINTEXT_BYTES)throw new Error("Расшифрованная копия превышает ограничение 5 МБ.");
+ try{return new TextDecoder("utf-8",{fatal:true}).decode(plaintext);}
+ catch(e){throw new Error("Расшифрованный файл не является корректным UTF-8 JSON.");}
+}
 el("export-json").addEventListener("click",()=>download("bigo-backup-v4.json",JSON.stringify({schemaVersion:4,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
+el("export-encrypted-json").addEventListener("click",async()=>{
+ try{
+  const passphrase=await requestBackupPassphrase("export");
+  if(passphrase===null)return;
+  const plain=JSON.stringify({schemaVersion:4,exportedAt:new Date().toISOString(),data:state});
+  const envelope=await encryptBackupPayload(plain,passphrase);
+  download("bigo-encrypted-backup-v1.json",JSON.stringify(envelope,null,2),"application/json");
+  alert("Зашифрованная резервная копия создана. Сохраните пароль отдельно: восстановить файл без него невозможно.");
+ }catch(err){alert("Не удалось создать зашифрованную копию:\n"+err.message);}
+});
 el("import-json").addEventListener("click",()=>el("import-file").click());
 el("import-file").addEventListener("change",async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  try{
-  if(file.size>5*1024*1024)throw new Error("Файл превышает ограничение 5 МБ.");
-  const obj=JSON.parse(await file.text());
+  if(file.size>BACKUP_MAX_ENVELOPE_BYTES)throw new Error("Файл превышает ограничение 7 МБ.");
+  let obj=JSON.parse(await file.text());
+  if(isEncryptedBackup(obj)){
+   const passphrase=await requestBackupPassphrase("import");
+   if(passphrase===null)return;
+   obj=JSON.parse(await decryptBackupPayload(obj,passphrase));
+  }else if(file.size>BACKUP_MAX_PLAINTEXT_BYTES){
+   throw new Error("Обычный JSON-файл превышает ограничение 5 МБ.");
+  }
   const validation=Core.validateImportPayload(obj);
   if(!validation.valid)throw new Error(validation.errors.join("\n"));
   const next=normalizeState(validation.data);
@@ -449,7 +646,7 @@ el("import-file").addEventListener("change",async e=>{
    "Решения: "+validation.counts.decisions,
    ...validation.warnings
   ].join("\n");
-  if(!confirm("Проверка структуры пройдена.\n\n"+summary+"\n\nТекущие локальные данные будут заменены. Перед продолжением рекомендуется сделать JSON-резервную копию. Продолжить?"))return;
+  if(!confirm("Проверка структуры пройдена.\n\n"+summary+"\n\nТекущие локальные данные будут заменены. Перед продолжением рекомендуется сделать резервную копию. Продолжить?"))return;
   state=next;save();renderAll();alert("Импорт завершён. Данные приведены к схеме v4.");
  }catch(err){alert("Не удалось импортировать JSON:\n"+err.message);}
  finally{e.target.value="";}
