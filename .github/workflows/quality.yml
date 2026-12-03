@@ -64,7 +64,7 @@ jobs:
       - name: Установить закреплённые инструменты тестирования
         run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
 
-      - name: Установить браузер и системные зависимости
+      - name: Установить browser binaries
         run: |
           if [ "${{ matrix.browser }}" = "chromium" ]; then
             npx playwright install --only-shell chromium
