@@ -49,7 +49,7 @@ node tools/report-pilot-prioritization.js \
 - [A/B-шаблон оценки возможностей](templates/independent-opportunity-prioritization-template.csv) — скопировать в `assessor-a-opportunities.csv` и `assessor-b-opportunities.csv`;
 - до заполнения обе стороны получают один frozen evidence pack; каждый проверяет его командой `node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUSTED_MANIFEST_SHA256"` с доверенным SHA-256 от координатора;
 - после успешного `verify` координатор передаёт подтверждённый 64-символьный hash; в каждую строку обеих форм записывается одно и то же значение `evidence_pack_sha256`;
-- hash не вводится вручную как произвольное значение и не генерируется отдельно для оценщика; компаратор отклоняет разные hashes внутри формы или между A/B;
+- hash не вводится вручную как произвольное значение и не генерируется отдельно для оценщика; компаратор требует lowercase SHA-256 ровно из 64 hex-символов без пробелов по краям и отклоняет разные hashes внутри формы или между A/B;
 - каждый независимо ставит пять баллов 1–5 и заполняет все пять rationale, grade A/B/C/D, source IDs, risk gate и ограничения;
 - не обсуждать оценки до фиксации обеих форм;
 - сохранять одинаковый полный набор `opportunity_id`; если версия evidence pack меняется, обе стороны получают новую версию и новый manifest hash.
