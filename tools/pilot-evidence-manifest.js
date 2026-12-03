@@ -64,7 +64,8 @@ function safeResolve(root, relativePath, options = {}) {
   }
 
   const relative = path.relative(rootPath, current);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (!relative || relative === ".." ||
+    relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
     throw new Error("Путь выходит за пределы рабочей папки: " + relativePath);
   }
   return current;
