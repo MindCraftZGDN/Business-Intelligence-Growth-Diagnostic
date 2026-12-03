@@ -445,25 +445,55 @@ if (!browserType) {
     });
   });
 
-  test("Неверный пароль не меняет существующее состояние", async () => {
+  test("Неверный пароль и изменение шифротекста не меняют существующее состояние", async () => {
     await withPage(async page => {
+      const passphrase = "Correct-Backup-Phrase-2026!";
       await page.locator('button[data-tab="finance"]').click();
       await page.locator("#f-leads").fill("12");
 
       const downloadPromise = page.waitForEvent("download");
       await page.locator("#export-encrypted-json").click();
-      await page.locator("#backup-passphrase").fill("Correct-Backup-Phrase-2026!");
-      await page.locator("#backup-passphrase-confirm").fill("Correct-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase").fill(passphrase);
+      await page.locator("#backup-passphrase-confirm").fill(passphrase);
       await page.locator("#backup-passphrase-submit").click();
       const download = await downloadPromise;
       const stream = await download.createReadStream();
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       const encryptedText = Buffer.concat(chunks).toString("utf8");
+      const envelope = JSON.parse(encryptedText);
+
+      assert.equal(envelope.format, "bigo-encrypted-backup");
+      assert.equal(envelope.kdf.iterations, 600000);
+      assert.equal(envelope.cipher.name, "AES-GCM");
+      assert.equal(encryptedText.includes(passphrase), false);
+      const storedAfterExport = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      assert.equal(storedAfterExport.includes(passphrase), false, "Пароль не должен сохраняться в локальном состоянии.");
+      assert.equal(await page.locator("#backup-passphrase").inputValue(), "", "Поле пароля должно очищаться после экспорта.");
 
       await page.locator("#f-leads").fill("77");
       const before = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
-      const alertPromise = page.waitForEvent("dialog");
+
+      const tampered = { ...envelope };
+      const originalCiphertext = tampered.ciphertext;
+      tampered.ciphertext = (originalCiphertext[0] === "A" ? "B" : "A") + originalCiphertext.slice(1);
+      const tamperAlertPromise = page.waitForEvent("dialog");
+      await page.locator("#import-file").setInputFiles({
+        name: "tampered-backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(tampered))
+      });
+      await page.locator("#backup-passphrase").fill(passphrase);
+      await page.locator("#backup-passphrase-submit").click();
+      const tamperAlert = await tamperAlertPromise;
+      assert.equal(tamperAlert.type(), "alert");
+      assert.match(tamperAlert.message(), /Не удалось расшифровать копию/);
+      await tamperAlert.accept();
+
+      const afterTamper = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      assert.equal(afterTamper, before, "Изменённый шифротекст не должен менять существующие данные.");
+
+      const wrongPasswordAlertPromise = page.waitForEvent("dialog");
       await page.locator("#import-file").setInputFiles({
         name: "wrong-passphrase.json",
         mimeType: "application/json",
@@ -471,13 +501,13 @@ if (!browserType) {
       });
       await page.locator("#backup-passphrase").fill("Wrong-Backup-Phrase-2026!");
       await page.locator("#backup-passphrase-submit").click();
-      const alert = await alertPromise;
-      assert.equal(alert.type(), "alert");
-      assert.match(alert.message(), /Не удалось расшифровать копию/);
-      await alert.accept();
+      const wrongPasswordAlert = await wrongPasswordAlertPromise;
+      assert.equal(wrongPasswordAlert.type(), "alert");
+      assert.match(wrongPasswordAlert.message(), /Не удалось расшифровать копию/);
+      await wrongPasswordAlert.accept();
 
-      const after = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
-      assert.equal(after, before, "Неверный пароль не должен менять данные пользователя.");
+      const afterWrongPassword = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      assert.equal(afterWrongPassword, before, "Неверный пароль не должен менять данные пользователя.");
       assert.equal(await page.locator("#f-leads").inputValue(), "77");
     });
   });
