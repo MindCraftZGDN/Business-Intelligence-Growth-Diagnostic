@@ -188,6 +188,11 @@ test("single command verifies custody and runs a diagnostic comparison", async (
     const report = fs.readFileSync(path.join(f.root, "comparison.md"), "utf8");
     assert.match(report, /проверенное сравнение независимых оценок/i);
     assert.match(report, /SHA-256 evidence manifest/);
+    assert.match(report, /SHA-256 custody register/);
+    assert.match(report, /SHA-256 evidence register/);
+    assert.match(report, /SHA-256 инструкции/);
+    assert.match(report, /SHA-256 формы A/);
+    assert.match(report, /SHA-256 формы B/);
     assert.match(report, /D01/);
     assert.match(report, /описательная сводка одного кейса/);
     assert.doesNotMatch(report, /синтетического учебного кейса/);
