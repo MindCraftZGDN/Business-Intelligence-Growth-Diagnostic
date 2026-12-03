@@ -92,7 +92,8 @@ node tools/validate-independent-assessment-run.js \
   assessor-instructions.md \
   pack/evidence-manifest.json \
   "$TRUSTED_MANIFEST_SHA256" \
-  "$TRUSTED_CUSTODY_SHA256"
+  "$TRUSTED_CUSTODY_SHA256" \
+  pack/evidence-register.csv
 ```
 
 Шаблоны: [реестр custody](templates/independent-assessment-custody-template.csv) и [инструкция оценщику](templates/independent-assessor-instructions.md).
@@ -138,3 +139,6 @@ node tools/validate-independent-assessment-run.js \
 
 
 Доверенный SHA-256 custody register нужно фиксировать отдельно после финализации CSV. Оператор проверки использует ранее записанное значение из защищённого журнала/канала. Нельзя вычислить новый hash после изменения CSV и считать его исходным доверенным значением.
+
+
+Валидатор проверяет, что переданный evidence register присутствует в том же доверенном manifest и входит в проверенный список файлов. Передавать компаратору другой, незаманифестированный CSV реестра нельзя.
