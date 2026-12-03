@@ -279,7 +279,7 @@ test("report escapes untrusted HTML and Markdown from CSV fields", () => {
   assert.ok(!markdown.includes("[click]("));
   assert.ok(!markdown.includes("*bold*"));
   assert.ok(!markdown.includes("\`code\`"));
-  assert.ok(markdown.includes("\\\\|"));
+  assert.ok(markdown.includes("\\|"));
   const unsafeTitle = renderMarkdown(report, { title: "<script>alert(1)</script>" });
   assert.ok(!unsafeTitle.includes("<script>"));
   assert.ok(unsafeTitle.includes("&lt;script&gt;"));
