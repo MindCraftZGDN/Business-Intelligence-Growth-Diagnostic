@@ -103,7 +103,7 @@ test("creation rejects duplicate inputs, traversal and absolute paths", async ()
       /Путь не должен содержать/
     );
     await assert.rejects(
-      createManifest(root, "manifest.json", ["bad\\nfilename.csv"]),
+      createManifest(root, "manifest.json", ["bad\nfilename.csv"]),
       /управляющие символы/
     );
     await assert.rejects(
