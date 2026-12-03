@@ -67,7 +67,7 @@ test("synthetic owner decision can legitimately differ from model rank", () => {
   const crmCandidate = report.candidates.find(row => row.opportunity_id === "OP-101");
   assert.equal(crmCandidate.model_rank, 1);
   assert.equal(arCandidate.model_rank, 2);
-  assert.match(arCandidate.decisionRecord.decision, /Первый ограниченный приоритет/);
+  assert.equal(arCandidate.decisionRecord.owner_priority, "1");
   assert.ok(crmCandidate.score > arCandidate.score);
   const markdown = renderMarkdown(report);
   assert.match(markdown, /занимает место \*\*2\*\*/);
@@ -168,4 +168,14 @@ test("report exposes separate rationale for each numerical criterion", () => {
   assert.ok(markdown.includes("Strategic fit (4/5)"));
   assert.ok(markdown.includes("Feasibility (3/5)"));
   assert.ok(markdown.includes("Urgency (3/5)"));
+});
+
+
+test("owner priority ranks must be unique positive integers", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const invalid = decisions.map(row => ({ ...row }));
+  invalid[0].owner_priority = "1";
+  invalid[1].owner_priority = "1";
+  const errors = validatePrioritizationInputs(candidates, invalid, evidence);
+  assert.ok(errors.some(error => error.includes("duplicate owner_priority 1")));
 });
