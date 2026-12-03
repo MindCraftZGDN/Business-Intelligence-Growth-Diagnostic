@@ -138,15 +138,56 @@ function validateAssessment(rows, label = "assessment") {
     }
     if (!row.claim) errors.push(at + ": claim is required.");
     if (!row.period) errors.push(at + ": period is required.");
-    if (!scoreMissing && !row.source_ids) errors.push(at + ": source_ids are required for a scored area.");
-    if ((scoreMissing || row.evidence_grade === "C" || row.evidence_grade === "D") && !row.next_check) {
-      errors.push(at + ": next_check is required for an unscored or weakly evidenced assessment.");
+    if (row.evidence_grade !== "D" && !row.source_ids) {
+      errors.push(at + ": source_ids are required for evidence grades A, B and C.");
+    }
+    if (row.applicability === "Применима" &&
+      (scoreMissing || row.evidence_grade === "C" || row.evidence_grade === "D") && !row.next_check) {
+      errors.push(at + ": next_check is required for an unscored or weakly evidenced applicable area.");
     }
   });
 
   for (const id of AREA_IDS) {
     if (!seen.has(id)) errors.push(label + ": missing area_id " + id + ".");
   }
+  return errors;
+}
+
+function validateEvidenceRegister(rows, label = "evidence register") {
+  const errors = [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return [label + ": at least one evidence source is required."];
+  }
+  const seen = new Set();
+  rows.forEach((row, index) => {
+    const at = label + " row " + (index + 1);
+    const id = String(row.source_id || "").trim();
+    if (!id) {
+      errors.push(at + ": source_id is required.");
+      return;
+    }
+    if (seen.has(id)) errors.push(at + ": duplicate source_id " + id + ".");
+    seen.add(id);
+    for (const field of ["title", "period", "limitations"]) {
+      if (!String(row[field] || "").trim()) {
+        errors.push(at + ": " + field + " is required.");
+      }
+    }
+  });
+  return errors;
+}
+
+function validateSourceReferences(assessments, evidenceRows, label = "assessment") {
+  const known = new Set(evidenceRows.map(row => String(row.source_id || "").trim()));
+  const errors = [];
+  assessments.forEach((row, index) => {
+    const ids = String(row.source_ids || "").split(";").map(value => value.trim()).filter(Boolean);
+    for (const id of ids) {
+      if (!known.has(id)) {
+        errors.push(label + " " + row.area_id + ": unknown source_id " + id + ".");
+      }
+    }
+  });
   return errors;
 }
 
@@ -296,20 +337,35 @@ function renderMarkdown(report, title = "Сравнение независимы
 }
 
 function main(argv = process.argv.slice(2)) {
-  if (argv.length < 2 || argv.length > 3) {
-    console.error("Usage: node tools/compare-pilot-assessments.js <assessor-a.csv> <assessor-b.csv> [report.md]");
+  if (argv.length < 3 || argv.length > 4) {
+    console.error("Usage: node tools/compare-pilot-assessments.js <assessor-a.csv> <assessor-b.csv> <evidence-register.csv> [report.md]");
     return 2;
   }
 
   try {
-    const [fileA, fileB, output] = argv;
+    const [fileA, fileB, evidenceFile, output] = argv;
     const rowsA = parseCsv(fs.readFileSync(fileA, "utf8"));
     const rowsB = parseCsv(fs.readFileSync(fileB, "utf8"));
-    for (const [file, rows] of [[fileA, rowsA], [fileB, rowsB]]) {
+    const evidenceRows = parseCsv(fs.readFileSync(evidenceFile, "utf8"));
+    for (const [file, rows, required] of [
+      [fileA, rowsA, REQUIRED_COLUMNS],
+      [fileB, rowsB, REQUIRED_COLUMNS],
+      [evidenceFile, evidenceRows, ["source_id", "title", "period", "limitations"]]
+    ]) {
       const headers = new Set(Object.keys(rows[0] || {}));
-      const missing = REQUIRED_COLUMNS.filter(column => !headers.has(column));
+      const missing = required.filter(column => !headers.has(column));
       if (missing.length) throw new Error(file + ": missing columns: " + missing.join(", "));
     }
+
+    const evidenceErrors = [
+      ...validateEvidenceRegister(evidenceRows, "Evidence register"),
+      ...validateSourceReferences(rowsA, evidenceRows, "Assessor A"),
+      ...validateSourceReferences(rowsB, evidenceRows, "Assessor B")
+    ];
+    if (evidenceErrors.length) {
+      throw new Error("Evidence validation failed:\n- " + evidenceErrors.join("\n- "));
+    }
+
     const report = compareAssessments(rowsA, rowsB);
     const markdown = renderMarkdown(report);
     if (output) {
@@ -335,6 +391,8 @@ module.exports = {
   AREA_IDS,
   parseCsv,
   validateAssessment,
+  validateEvidenceRegister,
+  validateSourceReferences,
   compareAssessments,
   renderMarkdown,
   main

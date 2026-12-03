@@ -26,6 +26,7 @@
 node tools/compare-pilot-assessments.js \
   pilots/synthetic-case-p001/dry-run/assessor-a.csv \
   pilots/synthetic-case-p001/dry-run/assessor-b.csv \
+  pilots/synthetic-case-p001/evidence-register.csv \
   /tmp/p001-comparison.md
 ```
 

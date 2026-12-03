@@ -150,7 +150,7 @@
 Автоматическое сравнение запускается из корня репозитория:
 
 ```bash
-node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv comparison.md
+node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv evidence-register.csv comparison.md
 ```
 
 Инструмент проверяет структуру, совпадение областей и формирует описательный отчёт: точные совпадения, расхождения в один или два и более уровня, пропущенные баллы, совпадение применимости и A/B/C/D. Он **не** усредняет области, не выбирает победителя и не заменяет содержательную фасилитацию.
