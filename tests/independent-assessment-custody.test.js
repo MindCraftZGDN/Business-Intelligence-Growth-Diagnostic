@@ -1,0 +1,283 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { parseCsv } = require("../tools/compare-pilot-assessments.js");
+const {
+  createManifest,
+  writeManifest,
+  hashFile,
+  safeResolve
+} = require("../tools/pilot-evidence-manifest.js");
+const {
+  REQUIRED_COLUMNS,
+  validateCustodyRows,
+  validateAssessmentRun
+} = require("../tools/validate-independent-assessment-run.js");
+
+function makeTempRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "bigo-independent-assessment-"));
+}
+function writeFile(root, relative, content) {
+  const absolute = path.join(root, relative);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, content, "utf8");
+  return absolute;
+}
+function toCsv(rows) {
+  return [
+    REQUIRED_COLUMNS.join(","),
+    ...rows.map(row => REQUIRED_COLUMNS.map(key => {
+      const value = String(row[key] ?? "");
+      return /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    }).join(","))
+  ].join("\r\n") + "\r\n";
+}
+async function fixture() {
+  const root = makeTempRoot();
+  writeFile(root, "pack/E01.csv", "source_id,title\nE01,Aggregated operational facts\n");
+  writeFile(root, "instructions.md", "# Frozen assessor instructions\nVersion 1.0\n");
+  writeFile(root, "submissions/assessor-a.csv", "area_id,score\nD01,3\n");
+  writeFile(root, "submissions/assessor-b.csv", "area_id,score\nD01,4\n");
+
+  const manifest = await createManifest(root, "pack/evidence-manifest.json", ["pack/E01.csv"]);
+  writeManifest(root, "pack/evidence-manifest.json", manifest);
+  const manifestHash = (await hashFile(safeResolve(root, "pack/evidence-manifest.json"))).sha256;
+  const instructionsHash = (await hashFile(safeResolve(root, "instructions.md"))).sha256;
+  const aHash = (await hashFile(safeResolve(root, "submissions/assessor-a.csv"))).sha256;
+  const bHash = (await hashFile(safeResolve(root, "submissions/assessor-b.csv"))).sha256;
+
+  const common = {
+    pilot_id: "PILOT-TEST-01",
+    round_id: "ROUND-01",
+    methodology_version: "BI&GO-0.2.0-alpha",
+    assessor_role: "Независимый бизнес-аналитик",
+    competence_confirmed: "Да",
+    conflict_disclosed: "Да",
+    conflict_review_status: "Нет конфликта",
+    prior_involvement_disclosed: "Да",
+    prior_involvement_review_status: "Нет прежней вовлечённости",
+    independence_approved: "Да",
+    independence_review_ref: "INDEPENDENCE-REVIEW-001",
+    evidence_manifest_sha256: manifestHash,
+    manifest_verified: "Да",
+    instructions_sha256: instructionsHash,
+    other_form_seen_before_submission: "Нет",
+    discussion_before_submission: "Нет"
+  };
+  const rows = [
+    {
+      ...common,
+      reviewer_slot: "A",
+      assessor_id: "ASSESSOR-A",
+      assessment_file: "submissions/assessor-a.csv",
+      assessment_sha256: aHash,
+      submitted_at_utc: "2026-12-04T10:00:00.000Z",
+      coordinator_received_at_utc: "2026-12-04T10:10:00.000Z"
+    },
+    {
+      ...common,
+      reviewer_slot: "B",
+      assessor_id: "ASSESSOR-B",
+      assessment_file: "submissions/assessor-b.csv",
+      assessment_sha256: bHash,
+      submitted_at_utc: "2026-12-04T10:05:00.000Z",
+      coordinator_received_at_utc: "2026-12-04T10:11:00.000Z"
+    }
+  ];
+
+  return {
+    root,
+    rows,
+    manifestHash,
+    manifestPath: "pack/evidence-manifest.json",
+    instructionsPath: "instructions.md",
+    options: {
+      root,
+      custodyRows: rows,
+      instructionsPath: "instructions.md",
+      evidenceManifestPath: "pack/evidence-manifest.json",
+      trustedManifestSha256: manifestHash
+    }
+  };
+}
+
+test("validates two independent submissions against one trusted evidence pack and instruction", async () => {
+  const f = await fixture();
+  try {
+    assert.deepEqual(validateCustodyRows(f.rows), []);
+    const result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.assessors.length, 2);
+    assert.equal(result.assessors.find(row => row.slot === "A").ok, true);
+    assert.equal(result.assessors.find(row => row.slot === "B").ok, true);
+    assert.equal(result.evidenceManifestSha256, f.manifestHash);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects different evidence manifest hashes or missing manifest verification", async () => {
+  const f = await fixture();
+  try {
+    f.rows[1].evidence_manifest_sha256 = "a".repeat(64);
+    let result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("один evidence manifest")));
+
+    f.rows[1].evidence_manifest_sha256 = f.manifestHash;
+    f.rows[0].manifest_verified = "Нет";
+    result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("не подтвердил проверку evidence manifest")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects changed instructions and different instruction hashes", async () => {
+  const f = await fixture();
+  try {
+    f.rows[1].instructions_sha256 = "b".repeat(64);
+    let result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("одна инструкция")));
+
+    f.rows[1].instructions_sha256 = f.rows[0].instructions_sha256;
+    writeFile(f.root, "instructions.md", "# Altered instructions\n");
+    result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("hash инструкции не совпадает")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects changed or missing assessment submissions", async () => {
+  const f = await fixture();
+  try {
+    writeFile(f.root, "submissions/assessor-b.csv", "area_id,score\nD01,1\n");
+    let result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("SHA-256 формы не совпадает")));
+
+    f.rows[1].assessment_file = "submissions/missing.csv";
+    result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("не удалось безопасно проверить форму")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects duplicate assessor identities, reviewer slots and submission files", async () => {
+  const f = await fixture();
+  try {
+    const sameAssessor = f.rows.map(row => ({ ...row }));
+    sameAssessor[1].assessor_id = sameAssessor[0].assessor_id;
+    assert.ok(validateCustodyRows(sameAssessor).some(error => error.includes("assessor_id должен быть уникальным")));
+
+    const sameFile = f.rows.map(row => ({ ...row }));
+    sameFile[1].assessment_file = sameFile[0].assessment_file;
+    assert.ok(validateCustodyRows(sameFile).some(error => error.includes("разные файлы форм")));
+
+    const sameSlot = f.rows.map(row => ({ ...row }));
+    sameSlot[1].reviewer_slot = "A";
+    assert.ok(validateCustodyRows(sameSlot).some(error => error.includes("ровно один слот A")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects unreviewed conflicts, prior involvement and broken blinding", async () => {
+  const f = await fixture();
+  try {
+    f.rows[0].conflict_review_status = "Не допускается";
+    f.rows[1].other_form_seen_before_submission = "Да";
+    f.rows[1].discussion_before_submission = "Да";
+    f.rows[1].prior_involvement_review_status = "Не допускается";
+    const result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("конфликт интересов не допускает")));
+    assert.ok(result.errors.some(error => error.includes("предыдущая вовлечённость не позволяет")));
+    assert.ok(result.errors.some(error => error.includes("не должен видеть форму")));
+    assert.ok(result.errors.some(error => error.includes("обсуждение оценок")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects invalid chronology and mismatched round metadata", async () => {
+  const f = await fixture();
+  try {
+    f.rows[0].coordinator_received_at_utc = "2026-12-04T09:00:00.000Z";
+    f.rows[1].round_id = "ROUND-02";
+    const result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("не может быть раньше")));
+    assert.ok(result.errors.some(error => error.includes("один round_id")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("rejects an altered or untrusted evidence manifest", async () => {
+  const f = await fixture();
+  try {
+    const wrongTrustedHash = { ...f.options, trustedManifestSha256: "0".repeat(64) };
+    let result = await validateAssessmentRun(wrongTrustedHash);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("Проверка evidence pack не пройдена")));
+
+    writeFile(f.root, "pack/evidence-manifest.json", '{"schemaVersion":1}');
+    result = await validateAssessmentRun(f.options);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(error => error.includes("доверенным hash manifest")));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("CLI validates a custody register and fails after a submission is modified", async () => {
+  const f = await fixture();
+  try {
+    const registerPath = writeFile(f.root, "custody.csv", toCsv(f.rows));
+    const script = path.join(__dirname, "..", "tools", "validate-independent-assessment-run.js");
+    const args = [
+      script,
+      "custody.csv",
+      f.instructionsPath,
+      f.manifestPath,
+      f.manifestHash
+    ];
+    const ok = spawnSync(process.execPath, args, { cwd: f.root, encoding: "utf8" });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /Контроль пройден/);
+
+    writeFile(f.root, "submissions/assessor-a.csv", "changed after submission\n");
+    const failed = spawnSync(process.execPath, args, { cwd: f.root, encoding: "utf8" });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /SHA-256 формы не совпадает/);
+    assert.ok(fs.existsSync(registerPath));
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("CLI requires the trusted manifest hash", async () => {
+  const f = await fixture();
+  try {
+    writeFile(f.root, "custody.csv", toCsv(f.rows));
+    const script = path.join(__dirname, "..", "tools", "validate-independent-assessment-run.js");
+    const failed = spawnSync(process.execPath, [
+      script, "custody.csv", "instructions.md", "pack/evidence-manifest.json"
+    ], { cwd: f.root, encoding: "utf8" });
+    assert.equal(failed.status, 2);
+    assert.match(failed.stderr, /Использование:/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
