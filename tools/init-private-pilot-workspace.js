@@ -105,6 +105,11 @@ $env:TRUSTED_CUSTODY_SHA256 = "64_HEX_ИЗ_ЗАЩИЩЁННОГО_ЖУРНАЛА
 node "$env:BIGO_REPO\\tools\\run-frozen-assessment-comparison.js" diagnostic admin\\assessment-custody.csv admin\\assessor-instructions.md pack\\evidence-manifest.json "$env:TRUSTED_MANIFEST_SHA256" "$env:TRUSTED_CUSTODY_SHA256" pack\\evidence-register.csv reports\\diagnostic-comparison.md
 \`\`\`
 
+Для сравнения приоритизации возможностей в Windows PowerShell:
+\`\`\`powershell
+node "$env:BIGO_REPO\\tools\\run-frozen-assessment-comparison.js" prioritization admin\\assessment-custody.csv admin\\assessor-instructions.md pack\\evidence-manifest.json "$env:TRUSTED_MANIFEST_SHA256" "$env:TRUSTED_CUSTODY_SHA256" pack\\evidence-register.csv reports\\prioritization-comparison.md
+\`\`\`
+
 Оба доверенных hash должны быть получены до запуска из отдельно защищённого источника. Оркестратор не создаёт отчёт при ошибке проверки и не перезаписывает существующий файл. Реальные файлы не отправляются в GitHub.
 
 ## Границы гарантии
