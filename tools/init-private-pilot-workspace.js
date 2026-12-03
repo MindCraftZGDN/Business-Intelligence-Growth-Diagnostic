@@ -126,7 +126,7 @@ function isInside(candidate, base) {
 
 function resolveNewWorkspace(destination, repoRoot) {
   if (typeof destination !== "string" || !destination.trim() || !path.isAbsolute(destination)) {
-    throw new Error("Укажите абсолютный путь к новой приватной папке.");
+    throw new Error("Укажите абсолютный путь к новой приватной папке; родительский каталог должен существовать.");
   }
 
   const realRepoRoot = fs.realpathSync(repoRoot);
@@ -225,7 +225,7 @@ function createWorkspace(destination, options = {}) {
 
 function main(argv = process.argv.slice(2)) {
   if (argv.length !== 1) {
-    console.error("Использование: node tools/init-private-pilot-workspace.js <absolute-path-outside-repository>");
+    console.error("Использование: node tools/init-private-pilot-workspace.js <existing-parent>/absolute-private-workspace-outside-repository");
     return 2;
   }
 
