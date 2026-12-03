@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BI&GO Workbench — рабочий прототип</title>
+<style>
+:root{--navy:#17324d;--teal:#167d8d;--bg:#f3f6f8;--card:#fff;--text:#22313d;--muted:#60717e;--line:#dbe3e8;--green:#e1f2e8;--amber:#fff3d3;--red:#fde7e7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--navy);color:white;padding:24px max(20px,calc((100vw - 1180px)/2))}
+header h1{margin:0 0 4px;font-size:28px}header p{margin:0;color:#d8e5ed}
+main{max-width:1180px;margin:22px auto;padding:0 18px 48px}
+.notice{background:var(--amber);border:1px solid #ebd79a;border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:13px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}
+button,.tab{border:0;border-radius:9px;padding:10px 14px;background:#e3ebef;color:var(--navy);font-weight:650;cursor:pointer}
+button.primary,.tab.active{background:var(--teal);color:white}
+button.secondary{background:#e9eef1;color:var(--navy)}button.danger{background:#fce6e6;color:#982727}
+button.small{padding:6px 9px;font-size:12px}
+.panel{display:none}.panel.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 8px #19364a0a}
+.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-12{grid-column:span 12}
+.kpi{font-size:27px;font-weight:750;color:var(--navy);letter-spacing:-.4px}.label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+h2{margin:0 0 12px;font-size:21px}h3{margin:0 0 9px;font-size:16px}
+small,.muted{color:var(--muted)}.muted{font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#edf3f6;color:#284252;font-weight:700}
+input,select,textarea{width:100%;border:1px solid #cbd7de;border-radius:8px;padding:9px;background:white;color:var(--text);font:inherit}
+input[type=number]{max-width:100%}textarea{min-height:68px;resize:vertical}.field{display:flex;flex-direction:column;gap:5px;margin:8px 0}.field label{font-size:13px;font-weight:650;color:#405462}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.scorebar{height:9px;border-radius:8px;background:#e8eef1;overflow:hidden}.scorebar>span{display:block;height:100%;background:var(--teal)}
+.tag{display:inline-block;border-radius:99px;padding:3px 8px;background:#e8eff2;font-size:11px;font-weight:700}.tag.good{background:var(--green);color:#1f6842}.tag.warn{background:var(--amber);color:#745512}.tag.bad{background:var(--red);color:#8b2929}
+.section-note{background:#f0f5f7;padding:10px 12px;border-radius:9px;color:#4f6573;font-size:13px;margin:10px 0}
+.metric{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.metric strong{font-variant-numeric:tabular-nums}
+.empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+footer{margin-top:22px;color:var(--muted);font-size:12px}
+@media(max-width:820px){.span-3,.span-4,.span-5,.span-6,.span-7,.span-8{grid-column:span 12}.formgrid,.three{grid-template-columns:1fr}header h1{font-size:23px}table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>BI&GO Workbench</h1>
+  <p>Диагностика бизнеса · экономика · приоритеты · исполнение изменений</p>
+</header>
+<main>
+  <div class="notice"><strong>Прототип alpha.</strong> Это автономный рабочий инструмент, не аудиторская система и не финансовый прогноз. Данные сохраняются только в локальном хранилище текущего браузера. Не вводите персональные, клиентские, финансово-конфиденциальные сведения или секреты в публичные/общедоступные копии.</div>
+  <div class="actions" style="margin:0 0 12px">
+    <button class="secondary" id="export-json">Экспортировать проект JSON</button>
+    <button class="secondary" id="import-json">Импортировать JSON</button>
+    <button class="secondary" id="export-csv">Экспорт инициатив CSV</button>
+    <button class="danger" id="reset">Очистить локальные данные</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </div>
+  <nav class="tabs" aria-label="Разделы">
+    <button class="tab active" data-tab="overview">Обзор</button>
+    <button class="tab" data-tab="diagnostic">Диагностика</button>
+    <button class="tab" data-tab="finance">Финансы</button>
+    <button class="tab" data-tab="priorities">Возможности</button>
+    <button class="tab" data-tab="execution">Исполнение</button>
+  </nav>
+
+  <section class="panel active" id="overview">
+    <h2>Общая картина</h2>
+    <div class="grid">
+      <div class="card span-3"><div class="label">Зрелость диагностики</div><div class="kpi" id="ov-diagnostic">—</div><div class="muted">Средний балл заполненных областей</div></div>
+      <div class="card span-3"><div class="label">Расчётная выручка</div><div class="kpi" id="ov-revenue">—</div><div class="muted">По текущим входным данным</div></div>
+      <div class="card span-3"><div class="label">Маржинальный доход</div><div class="kpi" id="ov-margin">—</div><div class="muted">До постоянных расходов</div></div>
+      <div class="card span-3"><div class="label">Инициативы</div><div class="kpi" id="ov-initiatives">0</div><div class="muted">Сохранено в реестре</div></div>
+      <div class="card span-7">
+        <h3>Диагностика по областям</h3><div id="ov-areas"></div>
+      </div>
+      <div class="card span-5">
+        <h3>Портфель исполнения</h3><div id="ov-status"></div>
+        <div class="section-note">Следующий управленческий шаг: выберите одну-две инициативы с сильным подтверждением, владельцем и измеримой исходной точкой.</div>
+      </div>
+      <div class="card span-12">
+        <h3>Логика BI&GO</h3>
+        <div class="formgrid three">
+          <div><span class="tag">SCAN</span><p class="muted">Собрать факты и понять контекст.</p></div>
+          <div><span class="tag">DIAGNOSE</span><p class="muted">Проверить состояние и первопричины.</p></div>
+          <div><span class="tag">IDENTIFY</span><p class="muted">Найти ограничения и возможности.</p></div>
+          <div><span class="tag">STRATEGIZE</span><p class="muted">Сделать выбор и определить приоритеты.</p></div>
+          <div><span class="tag">EXECUTE</span><p class="muted">Организовать внедрение изменений.</p></div>
+          <div><span class="tag">MEASURE</span><p class="muted">Проверить фактический эффект.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="diagnostic">
+    <h2>Диагностика компании</h2>
+    <p class="muted">Оценка зрелости 1–5 — ориентировочная. Она не является доказательством сама по себе: запишите наблюдение, источник и уровень уверенности.</p>
+    <div class="card"><div id="diagnostic-list"></div></div>
+  </section>
+
+  <section class="panel" id="finance">
+    <h2>Финансовый калькулятор</h2>
+    <p class="muted">Модель одного согласованного периода. Примерные значения можно заменить данными компании. Учитывайте налоги, скидки, возвраты, комиссионные и прочие затраты отдельно, если они существенны.</p>
+    <div class="grid">
+      <div class="card span-6">
+        <h3>Исходные параметры</h3>
+        <div class="formgrid">
+          <div class="field"><label for="f-leads">Квалифицированные обращения</label><input id="f-leads" type="number" min="0" step="1"></div>
+          <div class="field"><label for="f-conv">Конверсия в оплаченный заказ, %</label><input id="f-conv" type="number" min="0" max="100" step=".1"></div>
+          <div class="field"><label for="f-aov">Средний чек</label><input id="f-aov" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-variable">Переменные затраты на заказ</label><input id="f-variable" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-fixed">Постоянные расходы за период</label><input id="f-fixed" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-marketing">Маркетинговые расходы за период</label><input id="f-marketing" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-investment">Разовые инвестиции в инициативу</label><input id="f-investment" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-extra-fixed">Дополнительные регулярные расходы</label><input id="f-extra-fixed" type="number" min="0" step=".01"></div>
+          <div class="field"><label for="f-extra-orders">Ожидаемые дополнительные заказы</label><input id="f-extra-orders" type="number" min="0" step=".1"></div>
+          <div class="field"><label for="f-period">Длительность расчётного периода, месяцев</label><input id="f-period" type="number" min=".1" step=".1"></div>
+        </div>
+        <div class="section-note">Упрощённый сценарий: дополнительные заказы и эффект инициативы — гипотеза. Не считайте их фактическим результатом до проверки.</div>
+      </div>
+      <div class="card span-6">
+        <h3>Результаты расчёта</h3>
+        <div id="finance-results"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="priorities">
+    <h2>Карта возможностей и приоритеты</h2>
+    <p class="muted">Баллы 1–5: влияние (30%), доказанность (25%), соответствие стратегии (20%), реализуемость (15%), срочность (10%). Балл помогает сравнивать идеи, но не заменяет решение и оценку рисков.</p>
+    <div class="card">
+      <h3>Добавить возможность</h3>
+      <div class="formgrid three">
+        <div class="field"><label for="p-name">Возможность</label><input id="p-name" placeholder="Например, улучшение обработки лидов"></div>
+        <div class="field"><label for="p-owner">Владелец</label><input id="p-owner" placeholder="Роль или имя ответственного"></div>
+        <div class="field"><label for="p-risk">Главный риск</label><input id="p-risk" placeholder="Что может помешать"></div>
+        <div class="field"><label for="p-impact">Влияние</label><select id="p-impact"></select></div>
+        <div class="field"><label for="p-evidence">Доказанность</label><select id="p-evidence"></select></div>
+        <div class="field"><label for="p-fit">Соответствие стратегии</label><select id="p-fit"></select></div>
+        <div class="field"><label for="p-feasibility">Реализуемость</label><select id="p-feasibility"></select></div>
+        <div class="field"><label for="p-urgency">Срочность</label><select id="p-urgency"></select></div>
+        <div class="field"><label for="p-decision">Предварительное решение</label><select id="p-decision"><option>Исследовать</option><option>Эксперимент</option><option>Утвердить</option><option>Отложить</option></select></div>
+      </div>
+      <button class="primary" id="add-priority">Добавить возможность</button>
+    </div>
+    <div class="card" style="margin-top:14px"><div id="priority-table"></div></div>
+  </section>
+
+  <section class="panel" id="execution">
+    <h2>Реестр инициатив</h2>
+    <div class="card">
+      <h3>Новая инициатива</h3>
+      <div class="formgrid three">
+        <div class="field"><label for="i-name">Название</label><input id="i-name" placeholder="Что меняем"></div>
+        <div class="field"><label for="i-owner">Владелец результата</label><input id="i-owner" placeholder="Кто отвечает"></div>
+        <div class="field"><label for="i-goal">Цель стратегии</label><input id="i-goal" placeholder="С какой целью связано"></div>
+        <div class="field"><label for="i-metric">Метрика результата</label><input id="i-metric" placeholder="Например, время ответа"></div>
+        <div class="field"><label for="i-baseline">Исходное значение</label><input id="i-baseline" placeholder="Baseline"></div>
+        <div class="field"><label for="i-target">Целевое значение</label><input id="i-target" placeholder="Цель и единица"></div>
+        <div class="field"><label for="i-due">Срок</label><input id="i-due" type="date"></div>
+        <div class="field"><label for="i-budget">Бюджет</label><input id="i-budget" type="number" min="0" step=".01"></div>
+        <div class="field"><label for="i-status">Статус</label><select id="i-status"><option>Запланировано</option><option>В работе</option><option>Под риском</option><option>Заблокировано</option><option>Завершено</option><option>Остановлено</option></select></div>
+      </div>
+      <button class="primary" id="add-initiative">Добавить в реестр</button>
+    </div>
+    <div class="card" style="margin-top:14px"><div id="initiative-table"></div></div>
+  </section>
+  <footer>BI&GO Workbench alpha · автономный HTML-прототип · без внешних библиотек и сетевых запросов. Методика и её шкалы требуют проверки на реальных кейсах.</footer>
+</main>
+<script>
+(function(){
+"use strict";
+const STORAGE_KEY="bigo_workbench_alpha_v1";
+const areas=[
+ ["Стратегия и бизнес-модель","Ценность, сегменты, позиционирование, доходы"],
+ ["Финансы и экономика","P&L, денежный поток, маржа, оборотный капитал"],
+ ["Маркетинг и привлечение","Спрос, каналы, CAC, позиционирование"],
+ ["Продажи и клиентский путь","Воронка, конверсия, удержание, повторные продажи"],
+ ["Операции","Процессы, сроки, качество, мощность, потери"],
+ ["Команда и управление","Структура, ответственность, полномочия, компетенции"],
+ ["Технологии и данные","Системы, интеграции, качество данных, доступы"],
+ ["AI и возможности развития","Автоматизация, данные, риск, новые сценарии"]
+];
+const defaults={
+ diagnostic:areas.map(()=>({score:"",evidence:"D — неизвестно",note:"",source:""})),
+ finance:{leads:500,conv:6,aov:1000,variable:650,fixed:8000,marketing:3000,investment:5000,extraFixed:500,extraOrders:10,period:1},
+ priorities:[],initiatives:[]
+};
+let state=load();
+function load(){try{const x=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");return x&&typeof x==="object"?Object.assign(structuredClone(defaults),x):structuredClone(defaults)}catch(e){return structuredClone(defaults)}}
+function save(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){alert("Не удалось сохранить данные локально. Экспортируйте резервную копию JSON.")}renderOverview()}
+function el(id){return document.getElementById(id)}
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function money(v){return new Intl.NumberFormat("ru-RU",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(Number.isFinite(v)?v:0)}
+function num(v){const n=Number(v);return Number.isFinite(n)?n:0}
+function avg(a){const x=a.filter(v=>v!==""&&Number.isFinite(Number(v))).map(Number);return x.length?x.reduce((s,v)=>s+v,0)/x.length:null}
+function metric(label,value){return '<div class="metric"><span>'+label+'</span><strong>'+value+'</strong></div>'}
+function setTab(name){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===name))}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+function renderDiagnostic(){
+ el("diagnostic-list").innerHTML=areas.map((a,i)=>{
+ const d=state.diagnostic[i];
+ return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="formgrid three"><div><strong>'+esc(a[0])+'</strong><div class="muted">'+esc(a[1])+'</div></div><div class="field"><label>Зрелость 1–5</label><select data-diag-score="'+i+'"><option value="">Не оценено</option>'+[1,2,3,4,5].map(n=>'<option '+(String(d.score)===String(n)?"selected":"")+'>'+n+'</option>').join("")+'</select></div><div class="field"><label>Доказательность</label><select data-diag-evidence="'+i+'">'+["A — подтверждено","B — хорошо подтверждено","C — гипотеза","D — неизвестно"].map(v=>'<option '+(d.evidence===v?"selected":"")+'>'+v+'</option>').join("")+'</select></div></div><div class="formgrid"><div class="field"><label>Наблюдение / проблема</label><textarea data-diag-note="'+i+'" placeholder="Что обнаружено? Отделяйте факт от гипотезы.">'+esc(d.note)+'</textarea></div><div class="field"><label>Источник и период</label><textarea data-diag-source="'+i+'" placeholder="Документ, система, интервью, период">'+esc(d.source)+'</textarea></div></div></div>'
+ }).join("");
+ el("diagnostic-list").querySelectorAll("[data-diag-score]").forEach(x=>x.addEventListener("change",()=>{state.diagnostic[+x.dataset.diagScore].score=x.value;save()}));
+ el("diagnostic-list").querySelectorAll("[data-diag-evidence]").forEach(x=>x.addEventListener("change",()=>{state.diagnostic[+x.dataset.diagEvidence].evidence=x.value;save()}));
+ el("diagnostic-list").querySelectorAll("[data-diag-note]").forEach(x=>x.addEventListener("change",()=>{state.diagnostic[+x.dataset.diagNote].note=x.value;save()}));
+ el("diagnostic-list").querySelectorAll("[data-diag-source]").forEach(x=>x.addEventListener("change",()=>{state.diagnostic[+x.dataset.diagSource].source=x.value;save()}));
+}
+function readFinance(){
+ const ids={leads:"f-leads",conv:"f-conv",aov:"f-aov",variable:"f-variable",fixed:"f-fixed",marketing:"f-marketing",investment:"f-investment",extraFixed:"f-extra-fixed",extraOrders:"f-extra-orders",period:"f-period"};
+ Object.keys(ids).forEach(k=>{if(el(ids[k]))state.finance[k]=num(el(ids[k]).value)});
+}
+function financeResults(){
+ const f=state.finance,orders=f.leads*f.conv/100,revenue=orders*f.aov,variable=orders*f.variable,contribution=revenue-variable,periodResult=contribution-f.fixed-f.marketing,perOrder=f.aov-f.variable,cac=orders>0?f.marketing/orders:0,breakEven=perOrder>0?(f.fixed+f.marketing)/perOrder:0,incremental=f.extraOrders*perOrder,net=incremental-f.extraFixed,netAfter=net-f.investment,roi=f.investment>0?netAfter/f.investment:0,payback=net>0?f.investment/(net/f.period):null;
+ return {orders,revenue,variable,contribution,periodResult,cac,breakEven,incremental,net,netAfter,roi,payback};
+}
+function renderFinance(){
+ const f=state.finance;
+ const ids={leads:"f-leads",conv:"f-conv",aov:"f-aov",variable:"f-variable",fixed:"f-fixed",marketing:"f-marketing",investment:"f-investment",extraFixed:"f-extra-fixed",extraOrders:"f-extra-orders",period:"f-period"};
+ Object.keys(ids).forEach(k=>el(ids[k]).value=f[k]);
+ const r=financeResults();
+ el("finance-results").innerHTML=metric("Расчётное количество заказов",r.orders.toFixed(1))+metric("Выручка",money(r.revenue))+metric("Переменные затраты",money(r.variable))+metric("Маржинальный доход",money(r.contribution))+metric("Упрощённый результат периода",money(r.periodResult))+metric("Упрощённый CAC",money(r.cac))+metric("Точка безубыточности, заказов",r.breakEven.toFixed(1))+metric("Дополнительный маржинальный доход",money(r.incremental))+metric("Дополнительный эффект до инвестиций",money(r.net))+metric("Эффект после разовых инвестиций",money(r.netAfter))+metric("ROI за период",(r.roi*100).toFixed(1)+"%")+metric("Окупаемость",r.payback===null?"не достигается при этих входах":r.payback.toFixed(1)+" мес.")+'<div class="section-note">CAC рассчитан как маркетинговые расходы / все расчётные заказы. Это корректно только если все заказы — новые клиенты и затраты атрибутированы согласованным способом. Результат периода не является EBITDA или чистой прибылью. ROI — упрощённая сценарная оценка.</div>';
+}
+Object.keys({leads:1,conv:1,aov:1,variable:1,fixed:1,marketing:1,investment:1,extraFixed:1,extraOrders:1,period:1}).forEach(k=>el(({leads:"f-leads",conv:"f-conv",aov:"f-aov",variable:"f-variable",fixed:"f-fixed",marketing:"f-marketing",investment:"f-investment",extraFixed:"f-extra-fixed",extraOrders:"f-extra-orders",period:"f-period"})[k]).addEventListener("input",()=>{readFinance();save();renderFinance()}));
+function score(p){return p.impact*.30+p.evidence*.25+p.fit*.20+p.feasibility*.15+p.urgency*.10}
+function fillScales(){["p-impact","p-evidence","p-fit","p-feasibility","p-urgency"].forEach(id=>{el(id).innerHTML=[1,2,3,4,5].map(n=>'<option>'+n+'</option>').join("")})}
+function renderPriorities(){
+ const arr=[...state.priorities].sort((a,b)=>score(b)-score(a));
+ if(!arr.length){el("priority-table").innerHTML='<div class="empty">Пока нет возможностей. Добавьте первую гипотезу для оценки.</div>';return}
+ el("priority-table").innerHTML='<table><thead><tr><th>Возможность</th><th>Балл</th><th>Владелец</th><th>Риск</th><th>Решение</th><th></th></tr></thead><tbody>'+arr.map(p=>'<tr><td><strong>'+esc(p.name)+'</strong><div class="muted">Влияние '+p.impact+' · Доказанность '+p.evidence+' · Стратегия '+p.fit+' · Реализуемость '+p.feasibility+' · Срочность '+p.urgency+'</div></td><td><strong>'+score(p).toFixed(2)+'</strong></td><td>'+esc(p.owner)+'</td><td>'+esc(p.risk)+'</td><td><span class="tag">'+esc(p.decision)+'</span></td><td><button class="small danger" data-del-priority="'+p.id+'">Удалить</button></td></tr>').join("")+'</tbody></table>';
+ el("priority-table").querySelectorAll("[data-del-priority]").forEach(b=>b.addEventListener("click",()=>{state.priorities=state.priorities.filter(p=>p.id!==b.dataset.delPriority);save();renderPriorities()}));
+}
+el("add-priority").addEventListener("click",()=>{
+ const name=el("p-name").value.trim();if(!name){alert("Укажите название возможности.");return}
+ const p={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name,owner:el("p-owner").value.trim(),risk:el("p-risk").value.trim(),impact:num(el("p-impact").value),evidence:num(el("p-evidence").value),fit:num(el("p-fit").value),feasibility:num(el("p-feasibility").value),urgency:num(el("p-urgency").value),decision:el("p-decision").value};
+ state.priorities.push(p);["p-name","p-owner","p-risk"].forEach(id=>el(id).value="");save();renderPriorities();
+});
+function renderInitiatives(){
+ if(!state.initiatives.length){el("initiative-table").innerHTML='<div class="empty">Реестр пуст. Добавьте инициативу с владельцем, baseline и метрикой результата.</div>';return}
+ el("initiative-table").innerHTML='<table><thead><tr><th>Инициатива</th><th>Владелец</th><th>Метрика</th><th>Baseline → цель</th><th>Срок</th><th>Бюджет</th><th>Статус</th><th></th></tr></thead><tbody>'+state.initiatives.map(i=>'<tr><td><strong>'+esc(i.name)+'</strong><div class="muted">'+esc(i.goal)+'</div></td><td>'+esc(i.owner)+'</td><td>'+esc(i.metric)+'</td><td>'+esc(i.baseline)+' → '+esc(i.target)+'</td><td>'+esc(i.due||"—")+'</td><td>'+money(num(i.budget))+'</td><td><select data-status="'+i.id+'">'+["Запланировано","В работе","Под риском","Заблокировано","Завершено","Остановлено"].map(s=>'<option '+(i.status===s?"selected":"")+'>'+s+'</option>').join("")+'</select></td><td><button class="small danger" data-del-initiative="'+i.id+'">Удалить</button></td></tr>').join("")+'</tbody></table>';
+ el("initiative-table").querySelectorAll("[data-status]").forEach(s=>s.addEventListener("change",()=>{const i=state.initiatives.find(x=>x.id===s.dataset.status);if(i)i.status=s.value;save();renderOverview()}));
+ el("initiative-table").querySelectorAll("[data-del-initiative]").forEach(b=>b.addEventListener("click",()=>{state.initiatives=state.initiatives.filter(i=>i.id!==b.dataset.delInitiative);save();renderInitiatives()}));
+}
+el("add-initiative").addEventListener("click",()=>{
+ const name=el("i-name").value.trim();if(!name){alert("Укажите название инициативы.");return}
+ const i={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name,owner:el("i-owner").value.trim(),goal:el("i-goal").value.trim(),metric:el("i-metric").value.trim(),baseline:el("i-baseline").value.trim(),target:el("i-target").value.trim(),due:el("i-due").value,budget:num(el("i-budget").value),status:el("i-status").value};
+ state.initiatives.push(i);["i-name","i-owner","i-goal","i-metric","i-baseline","i-target","i-due","i-budget"].forEach(id=>el(id).value="");save();renderInitiatives();
+});
+function renderOverview(){
+ const scores=state.diagnostic.map(d=>d.score).filter(x=>x!==""),a=avg(scores),r=financeResults();
+ el("ov-diagnostic").textContent=a===null?"—":a.toFixed(2)+"/5";
+ el("ov-revenue").textContent=money(r.revenue);
+ el("ov-margin").textContent=money(r.contribution);
+ el("ov-initiatives").textContent=state.initiatives.length;
+ el("ov-areas").innerHTML=areas.map((area,i)=>{const d=state.diagnostic[i],s=d.score===""?0:Number(d.score);return '<div style="margin:10px 0"><div class="metric"><span>'+esc(area[0])+'</span><strong>'+(d.score===""?"—":s+"/5")+'</strong></div><div class="scorebar"><span style="width:'+(s*20)+'%"></span></div><div class="muted">'+esc(d.evidence)+'</div></div>'}).join("");
+ const statuses=["Запланировано","В работе","Под риском","Заблокировано","Завершено","Остановлено"];
+ el("ov-status").innerHTML=statuses.map(s=>metric(s,state.initiatives.filter(i=>i.status===s).length)).join("");
+}
+function download(name,content,type){const blob=new Blob([content],{type:type||"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+el("export-json").addEventListener("click",()=>download("bigo-project-backup.json",JSON.stringify({schemaVersion:1,exportedAt:new Date().toISOString(),data:state},null,2),"application/json"));
+el("import-json").addEventListener("click",()=>el("import-file").click());
+el("import-file").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const obj=JSON.parse(await f.text()),d=obj.data||obj;if(!d.diagnostic||!d.finance||!Array.isArray(d.priorities)||!Array.isArray(d.initiatives))throw new Error("Формат файла не распознан");state=Object.assign(structuredClone(defaults),d);save();renderAll();alert("Данные импортированы.")}catch(err){alert("Не удалось импортировать JSON: "+err.message)}e.target.value=""});
+el("export-csv").addEventListener("click",()=>{const rows=[["Инициатива","Владелец","Цель стратегии","Метрика","Baseline","Цель","Срок","Бюджет","Статус"],...state.initiatives.map(i=>[i.name,i.owner,i.goal,i.metric,i.baseline,i.target,i.due,i.budget,i.status])];const csv=rows.map(row=>row.map(v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"').join(";")).join("\r\n");download("bigo-initiatives.csv","\uFEFF"+csv,"text/csv;charset=utf-8")});
+el("reset").addEventListener("click",()=>{if(!confirm("Удалить все локальные данные BI&GO Workbench в этом браузере? Сначала экспортируйте резервную копию."))return;state=structuredClone(defaults);save();renderAll()});
+function renderAll(){renderDiagnostic();renderFinance();renderPriorities();renderInitiatives();renderOverview()}
+fillScales();renderAll();
+})();
+</script>
+</body>
+</html>
