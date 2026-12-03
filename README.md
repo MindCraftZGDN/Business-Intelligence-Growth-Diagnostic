@@ -48,9 +48,13 @@ BI&GO не является готовым программным продукт
 - [Модульная диагностика](docs/15-modular-diagnostic-architecture.md)
 - [Управление бизнес-выгодами](docs/14-benefits-realization.md)
 - [Качество Workbench и управление данными](docs/16-product-quality-and-data-governance.md)
+- [Обезличенные пилотные сценарии](docs/17-anonymized-pilot-patterns.md)
+- [Отраслевые операционные модули](docs/18-operational-data-modules.md)
 - [Автономный BI&GO Workbench](tools/bi-go-workbench.html) — интерактивный прототип
 - [Расчётное ядро](tools/bigo-core.js)
-- [Регрессионные тесты](tests/core.test.js)
+- [Регрессионные тесты расчётного ядра](tests/core.test.js)
+- [Тест синтаксиса Workbench](tests/workbench-syntax.test.js)
+- [Проверки публичного репозитория](tests/repository-hygiene.test.js)
 - [GitHub Actions — проверка качества](.github/workflows/quality.yml)
 - [Описание Workbench](docs/11-workbench-prototype.md)
 - [Шаблон первичной диагностики](templates/diagnostic-intake.md)
@@ -59,6 +63,7 @@ BI&GO не является готовым программным продукт
 - [CSV: возможности](templates/opportunity-register.csv)
 - [CSV: инициативы](templates/initiative-register.csv)
 - [CSV: словарь KPI](templates/kpi-dictionary.csv)
+- [Отраслевые модули и CSV-шаблоны](templates/modules/README.md)
 - [Карточка бизнес-возможности](templates/opportunity-card.md)
 - [Карточка эксперимента](templates/experiment-card.md)
 - [Реестр инициатив](templates/initiative-register.md)
@@ -92,7 +97,7 @@ BI&GO помогает структурировать управленчески
 
 ## Проверки разработки
 
-Расчётное ядро проверяется встроенными тестами Node.js: `node --test tests/*.test.js`. При push и pull request запускается GitHub Actions.
+Расчётное ядро, синтаксис Workbench и гигиена репозитория проверяются через Node.js test runner: `node --test tests/*.test.js`. GitHub Actions запускает тот же набор на Node.js 22 и 24.
 
 ## Как развивать проект
 
