@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const Core = require("./bigo-core.js");
+const {
+  parseCsv,
+  validateEvidenceRegister
+} = require("./compare-pilot-assessments.js");
+
+const REQUIRED_CANDIDATE_COLUMNS = [
+  "opportunity_id", "title", "category", "segment", "mechanism",
+  "source_ids", "period", "claim", "evidence_grade", "limitations",
+  "impact", "evidence", "strategicFit", "feasibility", "urgency",
+  "riskGate", "risk_review", "scenario_only", "next_test"
+];
+const REQUIRED_DECISION_COLUMNS = [
+  "opportunity_id", "decision", "scenario_owner", "decision_date",
+  "decision_reason", "conditions", "next_review"
+];
+const VALID_EVIDENCE_GRADES = new Set([
+  "A — подтверждено",
+  "B — хорошо подтверждено",
+  "C — гипотеза",
+  "D — неизвестно"
+]);
+const VALID_RISK_GATES = new Set([
+  "Не оценён",
+  "Нет критического риска",
+  "Критический риск"
+]);
+const SCORE_KEYS = ["impact", "evidence", "strategicFit", "feasibility", "urgency"];
+
+function validateHeaders(rows, required, label) {
+  const headers = new Set(Object.keys(rows[0] || {}));
+  const missing = required.filter(column => !headers.has(column));
+  return missing.length ? [label + ": missing columns: " + missing.join(", ")] : [];
+}
+
+function validatePrioritizationInputs(candidates, decisions, evidenceRows) {
+  const errors = [
+    ...validateEvidenceRegister(evidenceRows, "Evidence register"),
+    ...validateHeaders(candidates, REQUIRED_CANDIDATE_COLUMNS, "Opportunities"),
+    ...validateHeaders(decisions, REQUIRED_DECISION_COLUMNS, "Owner decisions")
+  ];
+  if (!candidates.length) errors.push("At least one opportunity is required.");
+  if (!decisions.length) errors.push("At least one owner decision is required.");
+
+  const evidenceIds = new Set(evidenceRows.map(row => String(row.source_id || "").trim()));
+  const candidateIds = new Set();
+  const decisionIds = new Set();
+
+  candidates.forEach((row, index) => {
+    const at = "Opportunity row " + (index + 1);
+    const id = String(row.opportunity_id || "").trim();
+    if (!id) {
+      errors.push(at + ": opportunity_id is required.");
+      return;
+    }
+    if (candidateIds.has(id)) errors.push(at + ": duplicate opportunity_id " + id + ".");
+    candidateIds.add(id);
+
+    for (const field of ["title", "category", "segment", "mechanism", "period", "claim",
+      "limitations", "risk_review", "next_test"]) {
+      if (!String(row[field] || "").trim()) errors.push(at + ": " + field + " is required.");
+    }
+
+    if (!VALID_EVIDENCE_GRADES.has(row.evidence_grade)) {
+      errors.push(at + ": evidence_grade must be A/B/C/D.");
+    }
+    if (!VALID_RISK_GATES.has(row.riskGate)) {
+      errors.push(at + ": unknown riskGate.");
+    }
+    if (!["Да", "Нет"].includes(row.scenario_only)) {
+      errors.push(at + ": scenario_only must be Да or Нет.");
+    }
+
+    for (const key of SCORE_KEYS) {
+      const value = Number(row[key]);
+      if (!Number.isInteger(value) || value < 1 || value > 5 || row[key] === "") {
+        errors.push(at + ": " + key + " must be an integer from 1 to 5.");
+      }
+    }
+
+    const refs = String(row.source_ids || "").split(";").map(x => x.trim()).filter(Boolean);
+    if (!refs.length) errors.push(at + ": source_ids are required.");
+    for (const sourceId of refs) {
+      if (!evidenceIds.has(sourceId)) {
+        errors.push(at + ": unknown source_id " + sourceId + ".");
+      }
+    }
+  });
+
+  decisions.forEach((row, index) => {
+    const at = "Owner decision row " + (index + 1);
+    const id = String(row.opportunity_id || "").trim();
+    if (!id) {
+      errors.push(at + ": opportunity_id is required.");
+      return;
+    }
+    if (decisionIds.has(id)) errors.push(at + ": duplicate decision for " + id + ".");
+    decisionIds.add(id);
+    if (!candidateIds.has(id)) errors.push(at + ": unknown opportunity_id " + id + ".");
+    for (const field of ["decision", "scenario_owner", "decision_date", "decision_reason", "next_review"]) {
+      if (!String(row[field] || "").trim()) errors.push(at + ": " + field + " is required.");
+    }
+  });
+
+  for (const id of candidateIds) {
+    if (!decisionIds.has(id)) errors.push("Missing owner decision for " + id + ".");
+  }
+
+  return errors;
+}
+
+function evaluatePrioritization(candidates, decisions, evidenceRows) {
+  const errors = validatePrioritizationInputs(candidates, decisions, evidenceRows);
+  if (errors.length) {
+    const error = new Error("Prioritization validation failed:\n- " + errors.join("\n- "));
+    error.validationErrors = errors;
+    throw error;
+  }
+
+  const decisionById = new Map(decisions.map(row => [row.opportunity_id, row]));
+  const evaluated = candidates.map(row => {
+    const score = Core.scoreOpportunity(row);
+    return {
+      ...row,
+      score: score.score,
+      status: score.status,
+      missing: score.missing,
+      decisionRecord: decisionById.get(row.opportunity_id)
+    };
+  });
+
+  const ranked = evaluated
+    .filter(row => row.score !== null)
+    .sort((a, b) => b.score - a.score || a.opportunity_id.localeCompare(b.opportunity_id));
+
+  ranked.forEach((row, index) => {
+    row.model_rank = index + 1;
+  });
+  for (const row of evaluated) {
+    if (row.model_rank === undefined) row.model_rank = null;
+  }
+
+  return {
+    candidates: evaluated,
+    ranked,
+    summary: {
+      total: evaluated.length,
+      scored: ranked.length,
+      riskNotAssessed: evaluated.filter(row => row.status.includes("проверка рисков")).length,
+      riskBlocked: evaluated.filter(row => row.status.includes("Заблокировано")).length
+    },
+    weights: Core.PRIORITY_WEIGHTS
+  };
+}
+
+function md(value) {
+  return String(value === undefined || value === null || value === "" ? "—" : value)
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, " ");
+}
+
+function renderMarkdown(report, title = "Синтетическая приоритизация возможностей P-001") {
+  const lines = [
+    "# " + title,
+    "",
+    "> Синтетический учебный сценарий. Решение «собственника» смоделировано и не является реальным управленческим решением.",
+    "",
+    "## Сводка",
+    "",
+    "| Показатель | Значение |",
+    "|---|---:|",
+    "| Всего кандидатов | " + report.summary.total + " |",
+    "| Допущено к числовому сравнению | " + report.summary.scored + " |",
+    "| Risk gate не завершён | " + report.summary.riskNotAssessed + " |",
+    "| Заблокировано критическим риском | " + report.summary.riskBlocked + " |",
+    "",
+    "## Формула и рейтинг",
+    "",
+    "Score = 0.30 × Impact + 0.25 × Evidence + 0.20 × Strategic Fit + 0.15 × Feasibility + 0.10 × Urgency.",
+    "",
+    "Веса взяты из текущего BI&GO Workbench без изменений. Score — только screening, не автоматическое решение.",
+    "",
+    "| Место | ID | Возможность | I | E | S | F | U | Score | Риск-шлюз |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|"
+  ];
+
+  for (const row of report.ranked) {
+    lines.push("| " + [
+      row.model_rank, row.opportunity_id, row.title,
+      row.impact, row.evidence, row.strategicFit, row.feasibility, row.urgency,
+      row.score.toFixed(2), row.riskGate
+    ].map(md).join(" | ") + " |");
+  }
+
+  lines.push(
+    "",
+    "## Кандидаты, не допущенные к ранжированию",
+    "",
+    "| ID | Возможность | Статус | Риск-шлюз | Следующая проверка |",
+    "|---|---|---|---|---|"
+  );
+
+  for (const row of report.candidates.filter(item => item.score === null)) {
+    lines.push("| " + [
+      row.opportunity_id, row.title, row.status, row.riskGate, row.next_test
+    ].map(md).join(" | ") + " |");
+  }
+
+  lines.push(
+    "",
+    "## Синтетический журнал решений",
+    "",
+    "| ID | Место по score | Решение | Причина | Следующий review |",
+    "|---|---:|---|---|---|"
+  );
+
+  for (const row of report.candidates) {
+    const decision = row.decisionRecord;
+    lines.push("| " + [
+      row.opportunity_id,
+      row.model_rank === null ? "—" : row.model_rank,
+      decision.decision,
+      decision.decision_reason,
+      decision.next_review
+    ].map(md).join(" | ") + " |");
+  }
+
+  const ownerFirst = report.candidates.find(row =>
+    row.decisionRecord.decision.includes("Первый ограниченный приоритет")
+  );
+  if (ownerFirst) {
+    lines.push(
+      "",
+      "## Где решение отличается от числового рейтинга",
+      "",
+      "Синтетический собственник выбирает **" + md(ownerFirst.opportunity_id) +
+      "** первым для ограниченного анализа; по score он занимает место **" +
+      md(ownerFirst.model_rank) + "**. Это осознанное расхождение, а не ошибка формулы: решение учитывает ликвидность, цену задержки, ресурсный конфликт и размер следующего шага.",
+      "",
+      "Лидер по score остаётся в портфеле как следующий кандидат. Его оценка не изменялась задним числом."
+    );
+  }
+
+  lines.push(
+    "",
+    "## Что score не решает",
+    "",
+    "- Не учитывает автоматически бюджет, денежный профиль, зависимости, конфликт ресурсов и портфельную нагрузку.",
+    "- Не снимает юридические, privacy, security, safety или обязательные ограничения.",
+    "- Не доказывает причинный эффект и не подтверждает business case.",
+    "- Не заменяет назначение Benefit Owner, Initiative Owner, baseline, target, actual и атрибуции.",
+    "- Не делает сравнимыми инициативы разного масштаба и горизонта.",
+    "",
+    "## Ограничения",
+    "",
+    "- P-001 полностью синтетический; все числа вымышлены.",
+    "- Журнал решений отражает сценарную роль собственника, а не реального человека.",
+    "- Шесть кандидатов недостаточны для статистической валидации весов.",
+    "- Весовые коэффициенты не менялись.",
+    "- Score не следует трактовать как прогноз доходности или вероятность успеха.",
+    ""
+  );
+
+  return lines.join("\n");
+}
+
+function main(argv = process.argv.slice(2)) {
+  if (argv.length < 3 || argv.length > 4) {
+    console.error("Usage: node tools/report-pilot-prioritization.js <opportunities.csv> <evidence-register.csv> <owner-decisions.csv> [report.md]");
+    return 2;
+  }
+
+  try {
+    const [opportunitiesFile, evidenceFile, decisionsFile, output] = argv;
+    const opportunities = parseCsv(fs.readFileSync(opportunitiesFile, "utf8"));
+    const evidence = parseCsv(fs.readFileSync(evidenceFile, "utf8"));
+    const decisions = parseCsv(fs.readFileSync(decisionsFile, "utf8"));
+    const report = evaluatePrioritization(opportunities, decisions, evidence);
+    const markdown = renderMarkdown(report);
+
+    if (output) {
+      fs.writeFileSync(output, markdown, "utf8");
+      console.log("Prioritization report written to " + path.resolve(output));
+    } else {
+      process.stdout.write(markdown);
+    }
+    return 0;
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+}
+
+if (require.main === module) {
+  process.exitCode = main();
+}
+
+module.exports = {
+  REQUIRED_CANDIDATE_COLUMNS,
+  REQUIRED_DECISION_COLUMNS,
+  validatePrioritizationInputs,
+  evaluatePrioritization,
+  renderMarkdown,
+  main
+};
