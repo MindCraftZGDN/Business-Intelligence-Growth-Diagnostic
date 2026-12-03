@@ -230,7 +230,7 @@ test("rejects invalid chronology and mismatched round metadata", async () => {
     const result = await validateAssessmentRun(f.options);
     assert.equal(result.ok, false);
     assert.ok(result.errors.some(error => error.includes("не может быть раньше")));
-    assert.ok(result.errors.some(error => error.includes("один round_id")));
+    assert.ok(result.errors.some(error => error.includes("одному round_id")));
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
