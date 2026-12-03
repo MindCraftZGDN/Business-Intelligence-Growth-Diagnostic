@@ -21,7 +21,7 @@
 
 ## Синтетическая приоритизация P-001
 
-В [prioritization](synthetic-case-p001/prioritization/) есть шесть сценарных возможностей, отдельный журнал имитационных решений собственника и автоматический отчёт. Используйте:
+В [prioritization](synthetic-case-p001/prioritization/) есть шесть сценарных возможностей, отдельный журнал имитационных решений собственника и автоматический отчёт. В журнале есть структурированный `owner_priority`, не зависящий от текста решения. Используйте:
 - [якоря приоритизации](../docs/24-prioritization-calibration-and-pilot.md);
 - [кандидатов возможностей](synthetic-case-p001/prioritization/opportunities.csv);
 - [имитационный журнал решений](synthetic-case-p001/prioritization/owner-decisions.csv);
