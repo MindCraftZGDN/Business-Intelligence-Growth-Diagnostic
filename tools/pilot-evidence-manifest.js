@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const MANIFEST_SCHEMA_VERSION = 1;
+const HASH_ALGORITHM = "SHA-256";
+
+function normalizeRelativePath(value) {
+  const raw = String(value || "").replace(/\\/g, "/");
+  if (!raw || raw.startsWith("/") || /^[A-Za-z]:/.test(raw)) {
+    throw new Error("Путь должен быть относительным к рабочей папке: " + JSON.stringify(value));
+  }
+
+  const parts = raw.split("/");
+  if (parts.some(part => !part || part === "." || part === "..")) {
+    throw new Error("Путь не должен содержать пустые сегменты, '.' или '..': " + JSON.stringify(value));
+  }
+  return parts;
+}
+
+function safeResolve(root, relativePath, options = {}) {
+  const { mustExist = true, expectedType = "file" } = options;
+  const rootPath = fs.realpathSync(root);
+  const parts = normalizeRelativePath(relativePath);
+  let current = rootPath;
+
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index]);
+    const isLast = index === parts.length - 1;
+    let stat;
+
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      if (!mustExist && isLast && error.code === "ENOENT") {
+        continue;
+      }
+      throw new Error("Не удалось открыть путь " + relativePath + ": " + error.message);
+    }
+
+    if (stat.isSymbolicLink()) {
+      throw new Error("Символические ссылки запрещены в evidence pack: " + relativePath);
+    }
+    if (!isLast && !stat.isDirectory()) {
+      throw new Error("Компонент пути не является папкой: " + relativePath);
+    }
+    if (isLast && mustExist) {
+      if (expectedType === "file" && !stat.isFile()) {
+        throw new Error("Ожидался обычный файл: " + relativePath);
+      }
+      if (expectedType === "directory" && !stat.isDirectory()) {
+        throw new Error("Ожидалась папка: " + relativePath);
+      }
+    }
+    if (isLast && !mustExist && stat) {
+      throw new Error("Файл манифеста уже существует: " + relativePath);
+    }
+  }
+
+  const relative = path.relative(rootPath, current);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error("Путь выходит за пределы рабочей папки: " + relativePath);
+  }
+  return current;
+}
+
+function hashFile(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash("sha256");
+    const stream = fs.createReadStream(filePath);
+
+    stream.on("data", chunk => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => {
+      try {
+        const stat = fs.statSync(filePath);
+        resolve({
+          sizeBytes: stat.size,
+          sha256: hash.digest("hex")
+        });
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+function validateManifest(manifest) {
+  const errors = [];
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return ["Манифест должен быть JSON-объектом."];
+  }
+  if (manifest.schemaVersion !== MANIFEST_SCHEMA_VERSION) {
+    errors.push("Неподдерживаемая schemaVersion манифеста.");
+  }
+  if (manifest.hashAlgorithm !== HASH_ALGORITHM) {
+    errors.push("hashAlgorithm должен быть " + HASH_ALGORITHM + ".");
+  }
+  if (typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt))) {
+    errors.push("createdAt должен содержать корректную дату ISO 8601.");
+  }
+  if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
+    errors.push("Манифест должен содержать непустой массив files.");
+    return errors;
+  }
+
+  const seen = new Set();
+  manifest.files.forEach((entry, index) => {
+    const label = "files[" + index + "]";
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      errors.push(label + " должен быть объектом.");
+      return;
+    }
+
+    try {
+      const parts = normalizeRelativePath(entry.path);
+      const normalized = parts.join("/");
+      if (seen.has(normalized)) errors.push(label + ": повторяющийся путь " + normalized + ".");
+      seen.add(normalized);
+    } catch (error) {
+      errors.push(label + ": " + error.message);
+    }
+
+    if (!Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes < 0) {
+      errors.push(label + ": sizeBytes должен быть неотрицательным целым числом.");
+    }
+    if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)) {
+      errors.push(label + ": sha256 должен содержать 64 шестнадцатеричных символа.");
+    }
+  });
+
+  return errors;
+}
+
+async function createManifest(root, manifestRelativePath, inputPaths) {
+  if (!Array.isArray(inputPaths) || inputPaths.length === 0) {
+    throw new Error("Нужно указать хотя бы один файл evidence pack.");
+  }
+
+  const manifestParts = normalizeRelativePath(manifestRelativePath);
+  const manifestName = manifestParts.join("/");
+  const seen = new Set();
+  const files = [];
+
+  for (const input of inputPaths) {
+    const parts = normalizeRelativePath(input);
+    const relative = parts.join("/");
+    if (relative === manifestName) {
+      throw new Error("Сам манифест нельзя включать в список файлов evidence pack.");
+    }
+    if (seen.has(relative)) {
+      throw new Error("Файл указан повторно: " + relative);
+    }
+    seen.add(relative);
+
+    const absolute = safeResolve(root, relative);
+    const result = await hashFile(absolute);
+    files.push({
+      path: relative,
+      sizeBytes: result.sizeBytes,
+      sha256: result.sha256
+    });
+  }
+
+  files.sort((a, b) => a.path.localeCompare(b.path));
+
+  const manifest = {
+    schemaVersion: MANIFEST_SCHEMA_VERSION,
+    hashAlgorithm: HASH_ALGORITHM,
+    createdAt: new Date().toISOString(),
+    files
+  };
+  const errors = validateManifest(manifest);
+  if (errors.length) throw new Error(errors.join("\n"));
+  return manifest;
+}
+
+async function verifyManifest(root, manifestRelativePath) {
+  const manifestPath = safeResolve(root, manifestRelativePath);
+  let manifest;
+
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch (error) {
+    throw new Error("Не удалось прочитать JSON-манифест: " + error.message);
+  }
+
+  const errors = validateManifest(manifest);
+  if (errors.length) {
+    return {
+      ok: false,
+      errors,
+      results: []
+    };
+  }
+
+  const results = [];
+  for (const entry of manifest.files) {
+    try {
+      const absolute = safeResolve(root, entry.path);
+      const current = await hashFile(absolute);
+      const matchesSize = current.sizeBytes === entry.sizeBytes;
+      const matchesHash = current.sha256 === entry.sha256;
+      results.push({
+        path: entry.path,
+        ok: matchesSize && matchesHash,
+        expectedSizeBytes: entry.sizeBytes,
+        actualSizeBytes: current.sizeBytes,
+        expectedSha256: entry.sha256,
+        actualSha256: current.sha256
+      });
+    } catch (error) {
+      results.push({
+        path: entry.path,
+        ok: false,
+        error: error.message
+      });
+    }
+  }
+
+  return {
+    ok: results.every(result => result.ok),
+    errors: [],
+    results
+  };
+}
+
+function writeManifest(root, relativePath, manifest) {
+  const outputPath = safeResolve(root, relativePath, { mustExist: false });
+  const content = JSON.stringify(manifest, null, 2) + "\n";
+  fs.writeFileSync(outputPath, content, { encoding: "utf8", flag: "wx" });
+  return outputPath;
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const [command, ...args] = argv;
+  const root = process.cwd();
+
+  try {
+    if (command === "create") {
+      if (args.length < 2) {
+        console.error("Использование: node tools/pilot-evidence-manifest.js create <manifest.json> <file1> [file2 ...]");
+        return 2;
+      }
+      const [manifestPath, ...inputPaths] = args;
+      const manifest = await createManifest(root, manifestPath, inputPaths);
+      const outputPath = writeManifest(root, manifestPath, manifest);
+      console.log("Манифест создан: " + path.relative(root, outputPath) +
+        " (" + manifest.files.length + " файлов, SHA-256). Содержимое файлов не копировалось.");
+      return 0;
+    }
+
+    if (command === "verify") {
+      if (args.length !== 1) {
+        console.error("Использование: node tools/pilot-evidence-manifest.js verify <manifest.json>");
+        return 2;
+      }
+      const result = await verifyManifest(root, args[0]);
+      for (const item of result.results) {
+        console.log((item.ok ? "OK  " : "FAIL") + " " + item.path);
+      }
+      for (const error of result.errors) console.error(error);
+      if (!result.ok) {
+        console.error("Проверка evidence pack не пройдена.");
+        return 1;
+      }
+      console.log("Evidence pack подтверждён: все размеры и SHA-256 совпадают.");
+      return 0;
+    }
+
+    console.error("Команда должна быть create или verify.");
+    console.error("Использование: node tools/pilot-evidence-manifest.js create|verify ...");
+    return 2;
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+}
+
+if (require.main === module) {
+  main().then(code => {
+    process.exitCode = code;
+  }).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  MANIFEST_SCHEMA_VERSION,
+  HASH_ALGORITHM,
+  normalizeRelativePath,
+  safeResolve,
+  validateManifest,
+  hashFile,
+  createManifest,
+  verifyManifest,
+  writeManifest,
+  main
+};
