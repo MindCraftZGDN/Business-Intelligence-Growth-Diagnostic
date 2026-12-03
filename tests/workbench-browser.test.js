@@ -63,8 +63,11 @@ if (!browserType) {
     if (server) await new Promise(resolve => server.close(resolve));
   });
 
-  async function withPage(run, beforeNavigation) {
-    const context = await browser.newContext({ acceptDownloads: true });
+  async function withPage(run, beforeNavigation, viewport) {
+    const context = await browser.newContext({
+      acceptDownloads: true,
+      viewport: viewport || { width: 1280, height: 800 }
+    });
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
@@ -343,6 +346,134 @@ if (!browserType) {
         await page.locator('button[data-tab="' + tab + '"]').click();
         await scan(label);
       }
+    });
+  });
+
+
+  test("Мобильная ширина не создаёт горизонтальную прокрутку страницы", async () => {
+    await withPage(async page => {
+      const checkLayout = async section => {
+        const dimensions = await page.evaluate(() => ({
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth,
+          body: document.body.scrollWidth
+        }));
+        assert.ok(
+          dimensions.document <= dimensions.viewport + 1,
+          "Горизонтальное переполнение в разделе " + section + ": " + JSON.stringify(dimensions)
+        );
+      };
+
+      await checkLayout("Обзор");
+      for (const [tab, label] of [
+        ["diagnostic", "Диагностика"],
+        ["finance", "Экономика"],
+        ["opportunities", "Возможности"],
+        ["initiatives", "Инициативы"],
+        ["decisions", "Журнал решений"]
+      ]) {
+        await page.locator('button[data-tab="' + tab + '"]').click();
+        await checkLayout(label);
+      }
+
+      const financeWidth = await page.locator("#f-leads").evaluate(el => el.getBoundingClientRect().width);
+      assert.ok(financeWidth > 0 && financeWidth < 360, "Финансовые поля должны адаптироваться к узкому экрану.");
+    }, null, { width: 360, height: 800 });
+  });
+
+  test("Зашифрованная копия не раскрывает данные и полностью восстанавливается", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+      await page.locator("#f-conv").fill("50");
+      await page.locator("#f-aov").fill("25");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-encrypted-json").click();
+      await page.locator("#backup-passphrase").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-confirm").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+
+      const download = await downloadPromise;
+      assert.equal(download.suggestedFilename(), "bigo-encrypted-backup-v1.json");
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const encryptedText = Buffer.concat(chunks).toString("utf8");
+      const envelope = JSON.parse(encryptedText);
+
+      assert.equal(envelope.format, "bigo-encrypted-backup");
+      assert.equal(envelope.encryptionVersion, 1);
+      assert.equal(envelope.kdf.iterations, 600000);
+      assert.equal(envelope.cipher.name, "AES-GCM");
+      assert.equal(envelope.cipher.keyLength, 256);
+      assert.equal(envelope.kdf.salt.length, 24);
+      assert.equal(envelope.cipher.iv.length, 16);
+      assert.equal(encryptedText.includes('"finance"'), false, "Открытые финансовые данные не должны попадать в зашифрованный JSON.");
+      assert.equal(encryptedText.includes("BI&GO-Long-Backup-Phrase-2026!"), false, "Пароль не должен попадать в файл.");
+
+      await page.locator("#f-leads").fill("99");
+      const dialogs = [];
+      page.on("dialog", async dialog => {
+        dialogs.push(dialog.message());
+        await dialog.accept();
+      });
+      await page.locator("#import-file").setInputFiles({
+        name: "bigo-encrypted-backup-v1.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(encryptedText)
+      });
+
+      await page.locator("#backup-passphrase").fill("BI&GO-Long-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      await page.waitForFunction(() => {
+        const raw = localStorage.getItem("bigo_workbench_alpha_v4");
+        return raw && JSON.parse(raw).finance.leads === 12;
+      });
+
+      await page.locator('button[data-tab="finance"]').click();
+      assert.equal(await page.locator("#f-leads").inputValue(), "12");
+      assert.equal(await page.locator("#f-conv").inputValue(), "50");
+      assert.equal(await page.locator("#f-aov").inputValue(), "25");
+      assert.ok(dialogs.some(message => message.includes("Проверка структуры пройдена")));
+      assert.ok(dialogs.some(message => message.includes("Импорт завершён")));
+    });
+  });
+
+  test("Неверный пароль не меняет существующее состояние", async () => {
+    await withPage(async page => {
+      await page.locator('button[data-tab="finance"]').click();
+      await page.locator("#f-leads").fill("12");
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("#export-encrypted-json").click();
+      await page.locator("#backup-passphrase").fill("Correct-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-confirm").fill("Correct-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      const download = await downloadPromise;
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const encryptedText = Buffer.concat(chunks).toString("utf8");
+
+      await page.locator("#f-leads").fill("77");
+      const before = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      const alertPromise = page.waitForEvent("dialog");
+      await page.locator("#import-file").setInputFiles({
+        name: "wrong-passphrase.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(encryptedText)
+      });
+      await page.locator("#backup-passphrase").fill("Wrong-Backup-Phrase-2026!");
+      await page.locator("#backup-passphrase-submit").click();
+      const alert = await alertPromise;
+      assert.equal(alert.type(), "alert");
+      assert.match(alert.message(), /Не удалось расшифровать копию/);
+      await alert.accept();
+
+      const after = await page.evaluate(() => localStorage.getItem("bigo_workbench_alpha_v4"));
+      assert.equal(after, before, "Неверный пароль не должен менять данные пользователя.");
+      assert.equal(await page.locator("#f-leads").inputValue(), "77");
     });
   });
 
