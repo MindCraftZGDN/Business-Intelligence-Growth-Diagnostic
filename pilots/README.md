@@ -52,6 +52,38 @@ node tools/report-pilot-prioritization.js \
 - [протокол калибровки](../docs/23-diagnostic-calibration-pilot-protocol.md);
 - компаратор `node tools/compare-pilot-assessments.js assessor-a.csv assessor-b.csv evidence-register.csv report.md`.
 
+## Версионирование и целостность evidence pack
+
+[Генератор SHA-256 манифеста](../tools/pilot-evidence-manifest.js) помогает зафиксировать состав пакета и проверить, что после передачи файлы не изменились.
+
+```bash
+node tools/pilot-evidence-manifest.js create pack/evidence-manifest.json pack/E01.csv pack/E02.csv pack/facts.csv
+```
+
+Команда `create` печатает SHA-256 самой ведомости. Координатор передаёт этот hash обоим оценщикам по доверенному каналу. Каждый оценщик проверяет его вместе с составом пакета:
+
+**PowerShell**
+```powershell
+$trustedManifestHash = "ВСТАВЬТЕ_64_HEX_HASH_ОТ_КООРДИНАТОРА"
+node .\tools\pilot-evidence-manifest.js verify .\pack\evidence-manifest.json $trustedManifestHash
+```
+
+**Linux/macOS**
+```bash
+TRUSTED_MANIFEST_SHA256="ВСТАВЬТЕ_64_HEX_HASH_ОТ_КООРДИНАТОРА"
+node tools/pilot-evidence-manifest.js verify pack/evidence-manifest.json "$TRUSTED_MANIFEST_SHA256"
+```
+
+- Манифест записывает относительный путь, размер и SHA-256 каждого файла; его размер ограничен 10 MiB.
+- Содержимое исходных файлов не копируется в манифест и не отправляется наружу.
+- Пути вне рабочей папки, символические ссылки, дубликаты, конфликты только по регистру/Unicode NFC, управляющие символы, Windows-запрещённые символы, trailing dot/space, зарезервированные имена устройств и самовключение манифеста отклоняются.
+- Хеширование использует открытый file descriptor и сравнивает идентичность/метаданные файла до и после чтения; `O_NOFOLLOW` применяется там, где поддерживается ОС.
+- Проверка trusted hash и разбор JSON происходят по одним и тем же байтам манифеста.
+- Hash подтверждает идентичность относительно доверенного манифеста, но не заменяет цифровую подпись и не подтверждает достоверность исходных данных.
+- При изменении любого файла проверка завершается ошибкой; для изменений создаётся новая версия evidence pack.
+- Запускайте команды в приватной рабочей папке с ограниченными правами; инструмент не изолирует от враждебного локального процесса с правом менять родительские каталоги.
+- Не помещайте реальные файлы или манифест реального клиента в публичный GitHub.
+
 ## Подготовка реального пилота
 
 - [Контрольные ворота реального пилота](REAL-PILOT-GATES.md)
