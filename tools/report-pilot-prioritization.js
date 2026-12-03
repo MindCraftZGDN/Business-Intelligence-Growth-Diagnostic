@@ -178,11 +178,18 @@ function md(value) {
     .replace(/\r?\n/g, " ");
 }
 
-function renderMarkdown(report, title = "Синтетическая приоритизация возможностей P-001") {
+function renderMarkdown(report, options = {}) {
+  const synthetic = Boolean(options.synthetic);
+  const title = options.title || (synthetic
+    ? "Синтетическая приоритизация возможностей P-001"
+    : "Отчёт приоритизации возможностей");
+  const headerNote = synthetic
+    ? "> Синтетический учебный сценарий. Решение «собственника» смоделировано и не является реальным управленческим решением."
+    : "> Отчёт сформирован по переданным CSV. Score является вспомогательной оценкой и не заменяет проверку владельцем бизнеса.";
   const lines = [
     "# " + title,
     "",
-    "> Синтетический учебный сценарий. Решение «собственника» смоделировано и не является реальным управленческим решением.",
+    headerNote,
     "",
     "## Сводка",
     "",
@@ -208,7 +215,9 @@ function renderMarkdown(report, title = "Синтетическая приори
       row.model_rank, row.opportunity_id, row.title,
       row.impact, row.evidence, row.strategicFit, row.feasibility, row.urgency,
       row.score.toFixed(2), row.evidence_grade, row.source_ids, row.riskGate,
-      row.scenario_only === "Да" ? "Стресс-тест, не факт P-001" : "Кандидат"
+      row.scenario_only === "Да"
+        ? (synthetic ? "Стресс-тест, не факт P-001" : "Сценарий, не наблюдавшийся факт")
+        : "Кандидат"
     ].map(md).join(" | ") + " |");
   }
 
@@ -245,7 +254,7 @@ function renderMarkdown(report, title = "Синтетическая приори
 
   lines.push(
     "",
-    "## Синтетический журнал решений",
+    synthetic ? "## Синтетический журнал решений" : "## Журнал решений собственника",
     "",
     "| ID | Место по score | Owner priority | Решение | Роль, принявшая решение | Дата | Причина | Следующий review |",
     "|---|---:|---:|---|---|---|---|---|"
@@ -280,53 +289,57 @@ function renderMarkdown(report, title = "Синтетическая приори
       "## Где решение отличается от числового рейтинга",
       "",
       isDifferent
-        ? "Собственник назначил **" + md(ownerFirst.opportunity_id) +
+        ? (synthetic ? "Синтетический собственник назначил **" : "Собственник назначил **") +
+          md(ownerFirst.opportunity_id) +
           "** owner_priority=1, тогда как лидер screening score — **" + md(modelLeader.opportunity_id) +
           "**. У выбранного кандидата " + comparison +
-          ". Это может быть обосновано ликвидностью, обязательствами, зависимостями, ресурсным конфликтом или размером первого шага; здесь основание должно быть явно записано в журнале решения."
+          ". Это может быть обосновано ликвидностью, обязательствами, зависимостями, ресурсным конфликтом или размером первого шага; основание должно быть явно записано в журнале решения."
         : "Owner priority=1 совпадает с лидером screening score **" + md(modelLeader.opportunity_id) + "**.",
       "",
       "Не изменять оценки задним числом ради совпадения рейтинга и решения. Score и управленческий выбор остаются двумя отдельными записями."
     );
   }
 
-  lines.push(
-    "",
-    "## Что score не решает",
-    "",
-    "- Не учитывает автоматически бюджет, денежный профиль, зависимости, конфликт ресурсов и портфельную нагрузку.",
-    "- Не снимает юридические, privacy, security, safety или обязательные ограничения.",
-    "- Не доказывает причинный эффект и не подтверждает business case.",
-    "- Не заменяет назначение Benefit Owner, Initiative Owner, baseline, target, actual и атрибуции.",
-    "- Не делает сравнимыми инициативы разного масштаба и горизонта.",
-    "",
-    "## Ограничения",
-    "",
-    "- P-001 полностью синтетический; все числа вымышлены.",
-    "- Журнал решений отражает сценарную роль собственника, а не реального человека.",
-    "- Шесть кандидатов недостаточны для статистической валидации весов.",
-    "- Весовые коэффициенты не менялись.",
-    "- OP-106 помечен как стресс-тест risk gate; он не описывает реальную практику или предложение P-001.",
-    "- Score не следует трактовать как прогноз доходности или вероятность успеха.",
-    ""
-  );
+  lines.push("", "## Ограничения", "");
+  if (synthetic) {
+    lines.push(
+      "- P-001 полностью синтетический; все числа вымышлены.",
+      "- Журнал решений отражает сценарную роль собственника, а не реального человека.",
+      "- Шесть кандидатов недостаточны для статистической валидации весов.",
+      "- Весовые коэффициенты не менялись.",
+      "- OP-106 помечен как стресс-тест risk gate; он не описывает реальную практику или предложение P-001.",
+      "- Score не следует трактовать как прогноз доходности или вероятность успеха."
+    );
+  } else {
+    lines.push(
+      "- Отчёт отражает только переданные CSV и не подтверждает полноту или независимую достоверность исходных данных.",
+      "- Полномочия лица, указанного в журнале решений, должны быть проверены отдельно.",
+      "- Risk gate фиксирует результат проверки в заданном периметре, но не заменяет юридическое, privacy, security или safety разрешение.",
+      "- Score не является валидированным прогнозом доходности, вероятности успеха или ROI.",
+      "- Фактические baseline/actual, устойчивость и причинная атрибуция требуют отдельного последующего измерения."
+    );
+  }
+  lines.push("");
 
   return lines.join("\n");
 }
 
 function main(argv = process.argv.slice(2)) {
-  if (argv.length < 3 || argv.length > 4) {
-    console.error("Usage: node tools/report-pilot-prioritization.js <opportunities.csv> <evidence-register.csv> <owner-decisions.csv> [report.md]");
+  const flags = argv.filter(value => value.startsWith("--"));
+  const files = argv.filter(value => !value.startsWith("--"));
+  if (files.length < 3 || files.length > 4 ||
+    flags.length > 1 || flags.some(flag => flag !== "--synthetic")) {
+    console.error("Usage: node tools/report-pilot-prioritization.js <opportunities.csv> <evidence-register.csv> <owner-decisions.csv> [report.md] [--synthetic]");
     return 2;
   }
 
   try {
-    const [opportunitiesFile, evidenceFile, decisionsFile, output] = argv;
+    const [opportunitiesFile, evidenceFile, decisionsFile, output] = files;
     const opportunities = parseCsv(fs.readFileSync(opportunitiesFile, "utf8"));
     const evidence = parseCsv(fs.readFileSync(evidenceFile, "utf8"));
     const decisions = parseCsv(fs.readFileSync(decisionsFile, "utf8"));
     const report = evaluatePrioritization(opportunities, decisions, evidence);
-    const markdown = renderMarkdown(report);
+    const markdown = renderMarkdown(report, { synthetic: flags.includes("--synthetic") });
 
     if (output) {
       fs.writeFileSync(output, markdown, "utf8");
