@@ -260,3 +260,24 @@ test("CLI defaults to a neutral report for real-pilot reuse", () => {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+
+test("report escapes untrusted HTML and Markdown from CSV fields", () => {
+  const { candidates, decisions, evidence } = loadInputs();
+  const unsafeCandidates = candidates.map(row => ({ ...row }));
+  const unsafeDecisions = decisions.map(row => ({ ...row }));
+  unsafeCandidates[0].title = '<img src=x onerror=alert(1)> [open](javascript:alert(1)) | *bold* \`code\`';
+  unsafeDecisions[0].decision_reason = '<svg onload=alert(1)> [click](javascript:alert(1))';
+  const report = evaluatePrioritization(unsafeCandidates, unsafeDecisions, evidence);
+  const markdown = renderMarkdown(report);
+
+  assert.ok(markdown.includes("&lt;img"));
+  assert.ok(markdown.includes("&lt;svg"));
+  assert.ok(!markdown.includes("<img"));
+  assert.ok(!markdown.includes("<svg"));
+  assert.ok(!markdown.includes("[open]("));
+  assert.ok(!markdown.includes("[click]("));
+  assert.ok(!markdown.includes("*bold*"));
+  assert.ok(!markdown.includes("\`code\`"));
+  assert.ok(markdown.includes("\\\\|"));
+});
