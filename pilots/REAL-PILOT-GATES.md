@@ -49,7 +49,7 @@
    **PowerShell**
    ```powershell
    $trustedManifestHash = "ВСТАВЬТЕ_64_HEX_HASH_ОТ_КООРДИНАТОРА"
-   node .\\tools\\pilot-evidence-manifest.js verify .\\pack\\evidence-manifest.json $trustedManifestHash
+   node .\tools\pilot-evidence-manifest.js verify .\pack\evidence-manifest.json $trustedManifestHash
    ```
    **Linux/macOS**
    ```bash
