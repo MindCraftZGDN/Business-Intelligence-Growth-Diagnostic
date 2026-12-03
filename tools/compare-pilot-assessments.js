@@ -138,9 +138,12 @@ function validateAssessment(rows, label = "assessment") {
     }
     if (!row.claim) errors.push(at + ": claim is required.");
     if (!row.period) errors.push(at + ": period is required.");
-    if (!scoreMissing && !row.source_ids) errors.push(at + ": source_ids are required for a scored area.");
-    if ((scoreMissing || row.evidence_grade === "C" || row.evidence_grade === "D") && !row.next_check) {
-      errors.push(at + ": next_check is required for an unscored or weakly evidenced assessment.");
+    if (row.evidence_grade !== "D" && !row.source_ids) {
+      errors.push(at + ": source_ids are required for evidence grades A, B and C.");
+    }
+    if (row.applicability === "Применима" &&
+      (scoreMissing || row.evidence_grade === "C" || row.evidence_grade === "D") && !row.next_check) {
+      errors.push(at + ": next_check is required for an unscored or weakly evidenced applicable area.");
     }
   });
 
