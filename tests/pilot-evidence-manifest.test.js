@@ -173,11 +173,21 @@ test("CLI creates and verifies a manifest, then fails verification after tamperi
       script, "create", manifest, "pack/source.csv"
     ], { cwd: root, encoding: "utf8" });
     assert.match(createOutput, /Манифест создан/);
+    const manifestHash = createOutput.match(/SHA-256 манифеста: ([a-f0-9]{64})/);
+    assert.ok(manifestHash);
+    const trustedHash = manifestHash[1];
 
     const verifyOutput = execFileSync(process.execPath, [
-      script, "verify", manifest
+      script, "verify", manifest, trustedHash
     ], { cwd: root, encoding: "utf8" });
     assert.match(verifyOutput, /Evidence pack подтверждён/);
+    assert.ok(verifyOutput.includes(trustedHash));
+
+    const wrongManifestHash = spawnSync(process.execPath, [
+      script, "verify", manifest, "0".repeat(64)
+    ], { cwd: root, encoding: "utf8" });
+    assert.equal(wrongManifestHash.status, 1);
+    assert.match(wrongManifestHash.stderr, /не совпадает с доверенным значением/);
 
     fs.writeFileSync(path.join(root, "pack/source.csv"), "tampered", "utf8");
     const failed = spawnSync(process.execPath, [
@@ -306,4 +316,27 @@ test("manifest paths must be actual strings", () => {
     files: [{ path: 123, sizeBytes: 1, sha256: "a".repeat(64) }]
   };
   assert.ok(validateManifest(invalid).some(error => error.includes("Путь должен быть строкой")));
+});
+
+
+test("verification checks the trusted manifest hash against the exact parsed bytes", async () => {
+  const root = makeTempRoot();
+  try {
+    writeFile(root, "source.csv", "original");
+    const manifest = await createManifest(root, "manifest.json", ["source.csv"]);
+    writeManifest(root, "manifest.json", manifest);
+    const trustedHash = (await hashFile(path.join(root, "manifest.json"))).sha256;
+
+    const valid = await verifyManifest(root, "manifest.json", trustedHash);
+    assert.equal(valid.ok, true);
+    assert.equal(valid.manifestSha256, trustedHash);
+
+    fs.appendFileSync(path.join(root, "manifest.json"), " ");
+    const substituted = await verifyManifest(root, "manifest.json", trustedHash);
+    assert.equal(substituted.ok, false);
+    assert.ok(substituted.errors.some(error => error.includes("не совпадает с доверенным значением")));
+    assert.equal(substituted.results.length, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
