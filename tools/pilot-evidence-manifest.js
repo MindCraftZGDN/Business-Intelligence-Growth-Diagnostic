@@ -25,6 +25,18 @@ function normalizeRelativePath(value) {
   if (parts.some(part => !part || part === "." || part === "..")) {
     throw new Error("Путь не должен содержать пустые сегменты, '.' или '..': " + JSON.stringify(value));
   }
+  for (const part of parts) {
+    if (/[<>:"|?*]/.test(part)) {
+      throw new Error("Путь содержит символ, запрещённый в Windows: " + JSON.stringify(part));
+    }
+    if (/[. ]$/.test(part)) {
+      throw new Error("Сегмент пути не должен заканчиваться точкой или пробелом: " + JSON.stringify(part));
+    }
+    const windowsBaseName = part.split(".")[0].toUpperCase();
+    if (/^(CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[1-9]|LPT[1-9])$/.test(windowsBaseName)) {
+      throw new Error("Зарезервированное имя файла Windows запрещено: " + JSON.stringify(part));
+    }
+  }
   return parts;
 }
 
