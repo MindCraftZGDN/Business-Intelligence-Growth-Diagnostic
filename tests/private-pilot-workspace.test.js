@@ -28,9 +28,15 @@ test("creates a private workspace outside the public repository from blank templ
     assert.equal(result.files.length, TEMPLATE_FILES.length + 6);
     assert.ok(fs.existsSync(path.join(destination, "README.md")));
     assert.ok(fs.existsSync(path.join(destination, ".gitignore")));
-    assert.match(
+    assert.equal(
       fs.readFileSync(path.join(destination, ".gitignore"), "utf8"),
-      /^\/\*\n!\/README\.md\n!\/\.gitignore\n$/
+      [
+        "# Private pilot material is ignored by default.",
+        "/*",
+        "!/README.md",
+        "!/.gitignore",
+        ""
+      ].join("\n")
     );
     assert.match(
       fs.readFileSync(path.join(destination, "README.md"), "utf8"),
