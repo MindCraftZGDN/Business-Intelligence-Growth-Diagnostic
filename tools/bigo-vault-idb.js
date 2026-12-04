@@ -191,41 +191,102 @@
     });
   }
 
-  function readActive(db) {
+  function readActiveInternal(db, allowCleanupPending, expected) {
     return new Promise((resolve, reject) => {
       let result = null;
+      let failure = null;
       let tx;
+      let activeLoaded = false;
+      let markerLoaded = false;
+      let activeRecord = null;
+      let markerRecord = null;
+      let processed = false;
+
       try {
-        tx = db.transaction([VAULT_STORE], "readonly");
-        const request = tx.objectStore(VAULT_STORE).get(ACTIVE_SLOT);
-        request.onsuccess = () => {
-          const record = request.result;
-          if (!record) {
+        tx = db.transaction([VAULT_STORE, CONTROL_STORE], "readonly");
+        const activeRequest = tx.objectStore(VAULT_STORE).get(ACTIVE_SLOT);
+        const markerRequest = tx.objectStore(CONTROL_STORE).get(MIGRATION_KEY);
+
+        const evaluateRead = () => {
+          if (processed || !activeLoaded || !markerLoaded) return;
+          processed = true;
+
+          const envelope = activeRecord ? activeRecord.envelope : null;
+          if (activeRecord && (!isPlainObject(activeRecord) || activeRecord.slot !== ACTIVE_SLOT)) {
+            failure = new VaultStorageError("Структура активной записи IndexedDB повреждена.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+
+          if (markerRecord) {
+            if (!allowCleanupPending) {
+              failure = new VaultStorageError("Vault заблокирован до завершения очистки plaintext-legacy данных.");
+              try { tx.abort(); } catch (error) {}
+              return;
+            }
+            if (markerRecord.stage !== CLEANUP_PENDING ||
+                !envelopeMatchesExpected(envelope, expected) ||
+                markerRecord.vaultId !== expected.vaultId ||
+                markerRecord.revision !== expected.revision) {
+              failure = conflict("Active vault и migration cleanup marker не совпадают.");
+              try { tx.abort(); } catch (error) {}
+              return;
+            }
+          } else if (allowCleanupPending) {
+            failure = conflict("Migration cleanup marker отсутствует; verification path неприменим.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+
+          if (!envelope) {
             result = null;
             return;
           }
-          if (!isPlainObject(record) || record.slot !== ACTIVE_SLOT) {
-            try { tx.abort(); } catch (error) {}
-            reject(new VaultStorageError("Структура активной записи IndexedDB повреждена."));
-            return;
-          }
+
           try {
-            result = validateEnvelope(record.envelope);
+            result = validateEnvelope(envelope);
           } catch (error) {
+            failure = new VaultStorageError("Активная запись IndexedDB не является корректным encrypted envelope.", error);
             try { tx.abort(); } catch (abortError) {}
-            reject(new VaultStorageError("Активная запись IndexedDB не является корректным encrypted envelope.", error));
           }
         };
-        request.onerror = () => {
-          reject(new VaultStorageError("Не удалось прочитать активную запись IndexedDB.", request.error));
+
+        activeRequest.onsuccess = () => {
+          activeRecord = activeRequest.result || null;
+          activeLoaded = true;
+          evaluateRead();
         };
+        markerRequest.onsuccess = () => {
+          markerRecord = markerRequest.result || null;
+          markerLoaded = true;
+          evaluateRead();
+        };
+        activeRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось прочитать активную запись IndexedDB.", activeRequest.error);
+        };
+        markerRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось прочитать migration marker.", markerRequest.error);
+        };
+
         tx.oncomplete = () => resolve(result);
-        tx.onabort = () => reject(new VaultStorageError("Чтение active vault было отменено.", tx.error));
+        tx.onabort = () => reject(failure || new VaultStorageError("Чтение active vault было отменено.", tx.error));
         tx.onerror = () => {};
       } catch (error) {
         reject(new VaultStorageError("Не удалось открыть read transaction IndexedDB.", error));
       }
     });
+  }
+
+  function readActive(db) {
+    return readActiveInternal(db, false, null);
+  }
+
+  function readActiveForMigrationVerification(db, expected) {
+    validateExpected(expected);
+    if (expected.revision < 1) {
+      fail("Migration verification требует уже созданную active revision.");
+    }
+    return readActiveInternal(db, true, expected);
   }
 
   function compareAndSwap(db, expected, nextEnvelope) {
@@ -241,29 +302,57 @@
     return new Promise((resolve, reject) => {
       let failure = null;
       let tx;
-      try {
-        tx = db.transaction([VAULT_STORE], "readwrite");
-        const store = tx.objectStore(VAULT_STORE);
-        const request = store.get(ACTIVE_SLOT);
+      let activeLoaded = false;
+      let markerLoaded = false;
+      let currentRecord = null;
+      let markerRecord = null;
+      let processed = false;
 
-        request.onsuccess = () => {
-          const record = request.result || null;
-          const current = record ? record.envelope : null;
+      try {
+        tx = db.transaction([VAULT_STORE, CONTROL_STORE], "readwrite");
+        const vaultStore = tx.objectStore(VAULT_STORE);
+        const activeRequest = vaultStore.get(ACTIVE_SLOT);
+        const markerRequest = tx.objectStore(CONTROL_STORE).get(MIGRATION_KEY);
+
+        const commitIfCurrent = () => {
+          if (processed || !activeLoaded || !markerLoaded) return;
+          processed = true;
+
+          if (markerRecord) {
+            failure = new VaultStorageError("Запись заблокирована до завершения очистки plaintext-legacy данных.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+
+          const current = currentRecord ? currentRecord.envelope : null;
           if (!envelopeMatchesExpected(current, expected)) {
             failure = conflict("Revision или vaultId изменились в другой вкладке; запись отклонена без перезаписи.");
             try { tx.abort(); } catch (error) {}
             return;
           }
           try {
-            store.put({ slot: ACTIVE_SLOT, envelope: nextEnvelope });
+            vaultStore.put({ slot: ACTIVE_SLOT, envelope: nextEnvelope });
           } catch (error) {
             failure = new VaultStorageError("Не удалось поставить encrypted envelope в очередь IndexedDB.", error);
             try { tx.abort(); } catch (abortError) {}
           }
         };
 
-        request.onerror = () => {
-          failure = new VaultStorageError("Не удалось проверить текущую revision IndexedDB.", request.error);
+        activeRequest.onsuccess = () => {
+          currentRecord = activeRequest.result || null;
+          activeLoaded = true;
+          commitIfCurrent();
+        };
+        markerRequest.onsuccess = () => {
+          markerRecord = markerRequest.result || null;
+          markerLoaded = true;
+          commitIfCurrent();
+        };
+        activeRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить текущую revision IndexedDB.", activeRequest.error);
+        };
+        markerRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить migration marker перед записью.", markerRequest.error);
         };
 
         tx.oncomplete = () => resolve(Object.freeze({
