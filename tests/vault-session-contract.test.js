@@ -39,6 +39,7 @@ function makeState(version = 5) {
 test("exports documented defaults and session controller operations", () => {
   assert.equal(Session.DEFAULT_IDLE_TIMEOUT_MS, 15 * 60 * 1000);
   assert.equal(Session.DEFAULT_ABSOLUTE_TIMEOUT_MS, 8 * 60 * 60 * 1000);
+  assert.equal(Session.DEFAULT_LOCK_WARNING_MS, 60 * 1000);
   assert.equal(typeof Session.createSession, "function");
   assert.equal(typeof Session.validateV5State, "function");
 });
@@ -143,6 +144,18 @@ test("does not start a database write when the session locks during async encryp
   assert.equal(session.getStatus().locked, true);
   assert.equal(session.isUnlocked(), false);
   session.close();
+});
+
+test("rejects a lock warning that is not earlier than both timeout deadlines", () => {
+  assert.throws(() => Session.createSession({
+    db: fakeDb(),
+    ...fakeDependencies(),
+    idleTimeoutMs: 100,
+    absoluteTimeoutMs: 200,
+    lockWarningMs: 100,
+    BroadcastChannelCtor: null,
+    document: null
+  }), /Lock warning должен наступать раньше/);
 });
 
 test("uses database-scoped channel names unless an explicit name is provided", () => {
