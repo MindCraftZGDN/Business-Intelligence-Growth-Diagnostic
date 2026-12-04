@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
@@ -146,16 +146,16 @@ function Get-AclFindings {
         foreach ($rule in $rules) {
             $sid = $rule.IdentityReference.Value
             if ($sid -notin $AllowedSids) {
-                $findings.Add("$objectLabel : запрещённый субъект ACL $sid.")
+                $findings.Add("$objectLabel : запрещённый субъект ACL $($sid).")
                 continue
             }
             if ($seen.ContainsKey($sid)) {
-                $findings.Add("$objectLabel : повторная ACE для $sid.")
+                $findings.Add("$objectLabel : повторная ACE для $($sid).")
             }
             $seen[$sid] = $true
 
             if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) {
-                $findings.Add("$objectLabel : обнаружена запрещающая ACE для $sid.")
+                $findings.Add("$objectLabel : обнаружена запрещающая ACE для $($sid).")
             }
             if ($rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl) {
                 $findings.Add("$objectLabel : ACE для $sid не равна FullControl.")
@@ -166,16 +166,16 @@ function Get-AclFindings {
                 $expectedInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
             }
             if ($rule.InheritanceFlags -ne $expectedInheritance) {
-                $findings.Add("$objectLabel : неверные inheritance flags для $sid.")
+                $findings.Add("$objectLabel : неверные inheritance flags для $($sid).")
             }
             if ($rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None) {
-                $findings.Add("$objectLabel : обнаружены неожиданные propagation flags для $sid.")
+                $findings.Add("$objectLabel : обнаружены неожиданные propagation flags для $($sid).")
             }
         }
 
         foreach ($sid in $AllowedSids) {
             if (-not $seen.ContainsKey($sid)) {
-                $findings.Add("$objectLabel : отсутствует FullControl ACE для $sid.")
+                $findings.Add("$objectLabel : отсутствует FullControl ACE для $($sid).")
             }
         }
     }
@@ -241,7 +241,7 @@ try {
     $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop | Select-Object -First 1
     if ($null -eq $volume -or $volume.FileSystem -ne "NTFS") {
         $fileSystem = if ($null -eq $volume) { "не определена" } else { $volume.FileSystem }
-        throw "Workspace должен находиться на локальном томе NTFS. Обнаружена файловая система: $fileSystem."
+        throw "Workspace должен находиться на локальном томе NTFS. Обнаружена файловая система: $($fileSystem)."
     }
 
     if (-not (Test-Path -LiteralPath $workspaceFullPath -PathType Container)) {
@@ -291,7 +291,7 @@ try {
         }
 
         $mode = if ($Apply) { "применены и проверены" } else { "проверены" }
-        Write-Host "NTFS ACL $mode."
+        Write-Host "NTFS ACL $($mode)."
         Write-Host "Объектов: $($objects.Count)."
         Write-Host "Разрешены только текущий пользователь, SYSTEM и локальная группа Administrators."
         Write-Host "Это не шифрование и не защита от локальных администраторов, SYSTEM или компрометации текущей учётной записи."
