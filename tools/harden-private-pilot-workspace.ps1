@@ -120,8 +120,8 @@ function Set-RestrictedAcl {
     }
 
     foreach ($sidText in $AllowedSids) {
-        $sid = New-Object System.Security.Principal.SecurityIdentifier($sidText)
-        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $sid = [System.Security.Principal.SecurityIdentifier]::new($sidText)
+        $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
             $sid,
             [System.Security.AccessControl.FileSystemRights]::FullControl,
             $inheritance,
