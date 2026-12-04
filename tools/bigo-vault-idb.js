@@ -504,8 +504,10 @@
       let tx;
       let activeLoaded = false;
       let stagingLoaded = false;
+      let markerLoaded = false;
       let currentRecord = null;
       let stagingRecord = null;
+      let markerRecord = null;
       let processed = false;
       let result = null;
 
@@ -516,10 +518,17 @@
 
         const activeRequest = vaultStore.get(ACTIVE_SLOT);
         const stagingRequest = vaultStore.get(STAGING_SLOT);
+        const markerRequest = controlStore.get(MIGRATION_KEY);
 
         const commitPromotion = () => {
-          if (processed || !activeLoaded || !stagingLoaded) return;
+          if (processed || !activeLoaded || !stagingLoaded || !markerLoaded) return;
           processed = true;
+
+          if (markerRecord) {
+            failure = new VaultStorageError("Нельзя начать новое staging promotion, пока предыдущая миграция не очистила plaintext keys.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
 
           const currentEnvelope = currentRecord ? currentRecord.envelope : null;
           const expected = {
@@ -583,12 +592,20 @@
           stagingLoaded = true;
           commitPromotion();
         };
+        markerRequest.onsuccess = () => {
+          markerRecord = markerRequest.result || null;
+          markerLoaded = true;
+          commitPromotion();
+        };
 
         activeRequest.onerror = () => {
           failure = new VaultStorageError("Не удалось прочитать active vault перед promotion.", activeRequest.error);
         };
         stagingRequest.onerror = () => {
           failure = new VaultStorageError("Не удалось прочитать staging vault перед promotion.", stagingRequest.error);
+        };
+        markerRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить предыдущий migration marker.", markerRequest.error);
         };
 
         tx.oncomplete = () => resolve(result);
@@ -720,6 +737,7 @@
     deleteDatabase,
     inspectDatabase,
     readActive,
+    readActiveForMigrationVerification,
     compareAndSwap,
     writeStaging,
     readStaging,
