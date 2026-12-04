@@ -2,6 +2,14 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлен изолированный `tools/bigo-vault-session.js`: locked-by-default create/unlock/save/lock controller поверх v5 crypto и IndexedDB adapter.
+- Реализованы idle timeout 15 минут, absolute timeout 8 часов и предварительное `onLockWarning` (по умолчанию за 60 секунд); пользовательская активность продлевает только idle deadline.
+- Сессия синхронизирует `LOCK` и `REVISION_CHANGED` через database-scoped BroadcastChannel; сообщения содержат только тип, vaultId, revision и причину, без payload/пароля/ключей.
+- Save использует revision CAS, сохраняет несохранённый draft только в памяти при write failure/conflict, блокирует stale session; async create/unlock/save проверяют lock state после awaits.
+- Обычный IndexedDB CAS дополнительно блокируется при наличии staging migration в той же transaction; session create отказывается при abandoned staging.
+- Добавлены Node contract tests, виртуальные часы для точного idle/absolute warning, async lock-race test и browser E2E на create/unlock/save/conflict/remote-lock и форму сообщений.
+- Session controller не подключён к Workbench UI; текущий v4 localStorage остаётся plaintext, protected mode не включён.
+
 - Усилена связь `sourceRaw` и мигрируемого `state`: coordinator требует точную функцию `normalizeSource` из Workbench, повторно нормализует raw JSON и сравнивает результат со state; только случайно сгенерированные ID для старых записей без ID маскируются при сравнении.
 - Добавлен `discardUnpromotedStaging()` для явного удаления осиротевшей staging-записи после сбоя до promotion; действие разрешено только при отсутствии active vault и cleanup marker, исходный v4 storage не изменяется.
 - Проверка orphan staging и promotion выполняется атомарно в одной IndexedDB read-write transaction: при гонке побеждает ровно одно действие, active vault не удаляется.
