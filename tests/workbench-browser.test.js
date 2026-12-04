@@ -407,8 +407,8 @@ if (!browserType) {
             state: stateA,
             sourceKey: keys[0],
             sourceRaw: rawA,
-            normalizeSource: raw => raw,
-passphrase,
+            normalizeSource: normalizeSourceA,
+            passphrase,
             backupConfirmed: true,
             legacyTabsClosed: true
           });
@@ -450,7 +450,7 @@ passphrase,
               sourceKey: keys[0],
               sourceRaw: rawB,
               normalizeSource: raw => raw,
-passphrase,
+              passphrase,
               backupConfirmed: true,
               legacyTabsClosed: true
             });
@@ -513,7 +513,7 @@ passphrase,
               sourceKey: keys[0],
               sourceRaw: rawC,
               normalizeSource: raw => raw,
-passphrase,
+              passphrase,
               backupConfirmed: true,
               legacyTabsClosed: true
             });
@@ -553,8 +553,8 @@ passphrase,
             state: stateA,
             sourceKey: keys[0],
             sourceRaw: rawA,
-            normalizeSource: raw => raw,
-passphrase,
+            normalizeSource: normalizeSourceA,
+            passphrase,
             backupConfirmed: true,
             legacyTabsClosed: true
           });
