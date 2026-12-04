@@ -34,6 +34,11 @@
   }
 
   function getCrypto() {
+    const isNodeRuntime = typeof process === "object" &&
+      !!process.versions && typeof process.versions.node === "string";
+    if (!isNodeRuntime && (!root || root.isSecureContext !== true)) {
+      fail("Криптографический vault доступен только в безопасном browser context; plaintext fallback запрещён.");
+    }
     const provider = root && root.crypto;
     if (!provider || !provider.subtle || typeof provider.getRandomValues !== "function") {
       fail("Web Crypto API недоступен. Требуется поддерживаемый secure context; plaintext fallback запрещён.");
