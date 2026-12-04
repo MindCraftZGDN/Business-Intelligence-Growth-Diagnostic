@@ -3,19 +3,11 @@
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
 - Добавлен изолированный `tools/bigo-vault-session.js`: locked-by-default create/unlock/save/lock controller поверх v5 crypto и IndexedDB adapter.
-- Реализованы idle timeout 15 минут, absolute timeout 8 часов и `onLockWarning` (по умолчанию за 60 секунд); активность продлевает idle, но не absolute deadline.
-- Сессия синхронизирует `LOCK`/`REVISION_CHANGED` через database-scoped BroadcastChannel; сообщения содержат только тип, vaultId, revision и причину, без состояния, пароля или ключей.
-- Save использует revision CAS, сохраняет конфликтный/неуспешный черновик только в памяти и не перезаписывает stale revision; async операции проверяют lock state после crypto/IDB awaits.
-- Обычный CAS проверяет staging и cleanup marker внутри одной transaction; создание сессии запрещено при незавершённой staging migration.
-- Добавлены Node-контракты и browser E2E для create/unlock/save/conflict/remote-lock, message payload allowlist и idle/absolute lock.
-- Session controller не подключён к Workbench UI; текущий v4 localStorage остаётся plaintext, protected mode не включён.
-
-- Добавлен изолированный `tools/bigo-vault-session.js`: locked-by-default create/unlock/save/lock controller поверх v5 crypto и IndexedDB adapter.
 - Реализованы idle timeout 15 минут, absolute timeout 8 часов и предварительное `onLockWarning` (по умолчанию за 60 секунд); пользовательская активность продлевает только idle deadline.
 - Сессия синхронизирует `LOCK` и `REVISION_CHANGED` через database-scoped BroadcastChannel; сообщения содержат только тип, vaultId, revision и причину, без payload/пароля/ключей.
 - Save использует revision CAS, сохраняет несохранённый draft только в памяти при write failure/conflict, блокирует stale session; async create/unlock/save проверяют lock state после awaits.
 - Обычный IndexedDB CAS дополнительно блокируется при наличии staging migration в той же transaction; session create отказывается при abandoned staging.
-- Добавлены Node contract tests и browser E2E на create/unlock/save/conflict/remote-lock, форму сообщений и idle/absolute warning/lock.
+- Добавлены Node contract tests, виртуальные часы для точного idle/absolute warning, async lock-race test и browser E2E на create/unlock/save/conflict/remote-lock и форму сообщений.
 - Session controller не подключён к Workbench UI; текущий v4 localStorage остаётся plaintext, protected mode не включён.
 
 - Усилена связь `sourceRaw` и мигрируемого `state`: coordinator требует точную функцию `normalizeSource` из Workbench, повторно нормализует raw JSON и сравнивает результат со state; только случайно сгенерированные ID для старых записей без ID маскируются при сравнении.
