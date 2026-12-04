@@ -30,7 +30,8 @@ if (!browserType) {
       const pathname = new URL(req.url, "http://127.0.0.1").pathname;
       const files = {
         "/bi-go-workbench.html": ["bi-go-workbench.html", "text/html; charset=utf-8"],
-        "/bigo-core.js": ["bigo-core.js", "text/javascript; charset=utf-8"]
+        "/bigo-core.js": ["bigo-core.js", "text/javascript; charset=utf-8"],
+        "/bigo-vault-crypto.js": ["bigo-vault-crypto.js", "text/javascript; charset=utf-8"]
       };
       const entry = files[pathname];
       if (!entry) {
@@ -81,6 +82,58 @@ if (!browserType) {
       await context.close();
     }
   }
+
+  test("Vault v5 envelope работает в реальном browser Web Crypto без plaintext persistence", async () => {
+    await withPage(async page => {
+      assert.equal(await page.evaluate(() => window.isSecureContext), true);
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-crypto.js" });
+
+      const result = await page.evaluate(async () => {
+        const api = window.BigoVaultCrypto;
+        const passphrase = "Browser Vault Test Phrase 2026!";
+        const payload = JSON.stringify({
+          schemaVersion: 5,
+          diagnostic: [{ note: "browser-only encrypted fixture" }],
+          finance: { revenue: 98765 }
+        });
+        const context = await api.createVaultContext(passphrase);
+        const envelope = await api.seal(payload, context, 1);
+        const opened = await api.open(envelope, passphrase);
+        let wrongPasswordRejected = false;
+        try {
+          await api.open(envelope, "Wrong Browser Vault Phrase 2026!");
+        } catch (error) {
+          wrongPasswordRejected = /Не удалось открыть vault/.test(error.message);
+        }
+        const tampered = { ...envelope, revision: 2 };
+        let aadTamperingRejected = false;
+        try {
+          await api.open(tampered, passphrase);
+        } catch (error) {
+          aadTamperingRejected = /Не удалось открыть vault/.test(error.message);
+        }
+        return {
+          secureContext: window.isSecureContext,
+          subtleCrypto: !!(window.crypto && window.crypto.subtle),
+          extractable: context.key.extractable,
+          plaintextRoundTrip: opened.plaintext === payload,
+          wrongPasswordRejected,
+          aadTamperingRejected,
+          envelopeContainsPlaintext: JSON.stringify(envelope).includes(payload),
+          storageValue: localStorage.getItem("bigo_workbench_alpha_v4")
+        };
+      });
+
+      assert.equal(result.secureContext, true);
+      assert.equal(result.subtleCrypto, true);
+      assert.equal(result.extractable, false);
+      assert.equal(result.plaintextRoundTrip, true);
+      assert.equal(result.wrongPasswordRejected, true);
+      assert.equal(result.aadTamperingRejected, true);
+      assert.equal(result.envelopeContainsPlaintext, false);
+      assert.equal(result.storageValue, null, "Изолированный crypto test не должен писать plaintext/local vault в Workbench storage.");
+    });
+  });
 
   test("Workbench загружается, пустые финансы не маскируются нулями, введённый ноль считается заполненным", async () => {
     await withPage(async page => {
