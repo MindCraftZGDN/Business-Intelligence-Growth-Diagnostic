@@ -595,6 +595,41 @@
     }
   }
 
+  async function discardUnpromotedStaging(options) {
+    if (!isPlainObject(options) || options.confirmDiscard !== true) {
+      fail("Для удаления незавершённого staging требуется явное confirmDiscard=true.");
+    }
+    const dependencies = getDependencies(options);
+
+    const marker = await dependencies.idbApi.readMigrationState(options.db);
+    if (marker) {
+      throw new MigrationConflictError("Обнаружен cleanupPending marker. После promotion staging удалять вручную нельзя; используйте resumeCleanup().");
+    }
+
+    const active = await dependencies.idbApi.readActive(options.db);
+    if (active) {
+      throw new MigrationConflictError("Active vault уже существует; staging может быть частью другого процесса и не будет удалён автоматически.");
+    }
+
+    const record = await dependencies.idbApi.readStagingRecord(options.db);
+    if (!record) {
+      return Object.freeze({ discarded: false, reason: "no-staging-record" });
+    }
+
+    await dependencies.idbApi.deleteStaging(options.db, record.token);
+    const remaining = await dependencies.idbApi.readStagingRecord(options.db);
+    if (remaining) {
+      throw new MigrationError("Staging запись осталась после удаления. Исходный v4 storage не затронут; требуется ручная проверка.");
+    }
+
+    return Object.freeze({
+      discarded: true,
+      vaultId: record.envelope.vaultId,
+      revision: record.envelope.revision,
+      legacyStorageUntouched: true
+    });
+  }
+
   async function resumeCleanup(options) {
     if (!isPlainObject(options)) fail("Параметры resumeCleanup должны быть объектом.");
     if (typeof options.passphrase !== "string" || !options.passphrase) {
@@ -617,6 +652,7 @@
     validateV5State,
     validateCleanupManifest,
     migrateV4ToV5,
+    discardUnpromotedStaging,
     resumeCleanup
   });
 });
