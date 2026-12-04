@@ -2,6 +2,10 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлена adversarial code review модели угроз Workbench по фактической реализации: plaintext localStorage/recovery, остаточные legacy keys, конфликт двух вкладок, quota/write failure, session lock и CSP/XSS.
+- Зафиксированы positive controls существующего encrypted backup/import и отдельные Gate A/B/C до реализации v5 и использования реальных данных.
+- Review является внутренней ревизией кода, а не независимым аудитом или разрешением обрабатывать чувствительные данные.
+
 - Windows-генератор приватного workspace теперь сразу применяет защищённый NTFS DACL под учётной записью координатора: текущий пользователь, SYSTEM и локальные Administrators.
 - Добавлен `harden-private-pilot-workspace.ps1`: read-only аудит по умолчанию, явный `-Apply`, проверка NTFS, SID владельца, точного списка ACE и наследования; запрещены UNC, пути внутри репозитория, reparse points и файлы с несколькими hard links.
 - Windows CI проверяет автоматическое применение ACL, обнаружение дополнительной ACE Everyone, её удаление при повторном применении, отказ для пути репозитория, junction и внешнего hard link без изменения ACL.
