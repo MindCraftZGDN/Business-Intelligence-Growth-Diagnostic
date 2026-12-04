@@ -2,6 +2,13 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлен изолированный `tools/bigo-vault-migration.js`: opt-in миграция нормализованного v4 state в v5 envelope через staging, read-back, decrypt, validation и atomic active promotion.
+- Cleanup manifest со снимком значений v1–v4 ключей шифруется тем же vault key и сохраняется только как encrypted envelope в migration marker; plaintext manifest не записывается в IndexedDB.
+- Очистка legacy keys допускает повтор после сбоя: уже удалённые значения пропускаются, изменённые старой вкладкой не удаляются, а recovery/неизвестные Workbench keys блокируют миграцию.
+- `resumeCleanup()` повторно открывает active vault и encrypted manifest по паролю, удаляет только совпадающие legacy values и очищает marker только после проверки отсутствия ключей.
+- Миграция требует явного подтверждения внешнего encrypted backup и закрытия вкладок v4; recovery backup keys не удаляются автоматически.
+- Добавлены Node contract tests и browser failure/recovery tests: success, partial cleanup, wrong passphrase, stale legacy write conflict и сохранение recovery backup.
+
 - Добавлен изолированный `tools/bigo-vault-idb.js`: versioned IndexedDB stores `vault` и `control`, encrypted-envelope-only active/staging records и migration cleanup marker.
 - Реализован atomic revision compare-and-swap внутри одной readwrite transaction; параллельные вкладки с одинаковой исходной revision не могут выполнить silent last-write-wins.
 - Добавлен staging/read-back/promotion protocol: promotion атомарно переключает active envelope, удаляет staging и ставит `cleanupPending`; обычный read/CAS/staging-write блокируются до проверяемого cleanup marker reset.
