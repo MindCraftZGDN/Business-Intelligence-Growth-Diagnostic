@@ -2,6 +2,10 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлен изолированный `tools/bigo-vault-crypto.js`: Web Crypto envelope v5 с PBKDF2-HMAC-SHA-256 (600 000), неэкспортируемым AES-256-GCM key, 96-bit IV и AAD для header.
+- Добавлены `tests/vault-crypto.test.js`: round-trip, wrong passphrase, tampering ciphertext/AAD, ограничения envelope, passphrase policy, размер payload и отсутствие открытого plaintext/пароля в envelope.
+- Криптографический модуль пока не подключён к Workbench и не является защищённым хранилищем; IndexedDB, миграция, revision transaction, session lock и CSP/XSS hardening ещё не реализованы.
+
 - Подготовлена спецификация Workbench v5: IndexedDB ciphertext-only storage, PBKDF2-HMAC-SHA-256/AES-256-GCM с AAD, revision compare-and-swap, conflict protocol, migration staging/read-back/cleanup и session lock.
 - Зафиксировано, что IndexedDB — не шифрование, transaction complete не даёт универсальной гарантии физического flush, а client-side encryption не защищает от same-origin XSS/malware.
 - Спецификация является проектом, protected storage не реализовано; текущий v4 localStorage остаётся plaintext.
