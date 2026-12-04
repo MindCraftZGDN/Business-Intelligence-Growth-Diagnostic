@@ -906,13 +906,19 @@ if (!browserType) {
             cryptoApi,
             idbApi,
             idleTimeoutMs: 1000,
-            absoluteTimeoutMs: 150,
+            absoluteTimeoutMs: 2000,
             createBroadcastChannel: () => null,
             document: null,
             onLocked: event => { absoluteReason = event.reason; }
           });
           await absoluteSession.createVault("Absolute Timeout Controller Phrase 2026!", makeState());
-          await new Promise(resolve => setTimeout(resolve, 220));
+          let activityKeptSessionUnlocked = true;
+          for (let index = 0; index < 8; index += 1) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            activityKeptSessionUnlocked = absoluteSession.touch() && activityKeptSessionUnlocked;
+          }
+          const unlockedBeforeAbsoluteDeadline = absoluteSession.isUnlocked();
+          await new Promise(resolve => setTimeout(resolve, 500));
           const absoluteLocked = absoluteSession.getStatus().locked;
           absoluteSession.close();
           absoluteDb.close();
@@ -937,7 +943,9 @@ if (!browserType) {
             idleLocked,
             idleReason,
             absoluteLocked,
-            absoluteReason
+            absoluteReason,
+            activityKeptSessionUnlocked,
+            unlockedBeforeAbsoluteDeadline
           };
         } catch (error) {
           if (sessionA) sessionA.close();
@@ -967,6 +975,8 @@ if (!browserType) {
       assert.equal(result.noBusinessPayloadBroadcast, true);
       assert.equal(result.idleLocked, true);
       assert.equal(result.idleReason, "idle-timeout");
+      assert.equal(result.activityKeptSessionUnlocked, true);
+      assert.equal(result.unlockedBeforeAbsoluteDeadline, true);
       assert.equal(result.absoluteLocked, true);
       assert.equal(result.absoluteReason, "absolute-timeout");
     });
