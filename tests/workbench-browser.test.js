@@ -179,6 +179,11 @@ if (!browserType) {
           const newPassphrase = "IndexedDB Migrated Vault Phrase 2026!";
           const newContext = await cryptoApi.createVaultContext(newPassphrase);
           const stagedEnvelope = await cryptoApi.seal(JSON.stringify({ value: "migrated" }), newContext, 1);
+          const cleanupManifestEnvelope = await cryptoApi.seal(JSON.stringify({
+            format: "bigo-v4-plaintext-cleanup-manifest",
+            version: 1,
+            entries: [{ key: "bigo_workbench_alpha_v4", value: "{\\"schemaVersion\\":4}" }]
+          }), newContext, 2);
           const tokenBytes = new Uint8Array(16);
           crypto.getRandomValues(tokenBytes);
           const token = Array.from(tokenBytes, b => b.toString(16).padStart(2, "0")).join("");
@@ -190,7 +195,8 @@ if (!browserType) {
             await idbApi.promoteStaging(firstDb, {
               token: token + "wrong",
               expectedVaultId: concurrentWinner.vaultId,
-              expectedRevision: 2
+              expectedRevision: 2,
+              cleanupManifest: cleanupManifestEnvelope
             });
           } catch (error) {
             wrongTokenRejected = error.name === "VaultConflictError";
@@ -200,7 +206,8 @@ if (!browserType) {
           const promotion = await idbApi.promoteStaging(firstDb, {
             token,
             expectedVaultId: concurrentWinner.vaultId,
-            expectedRevision: 2
+            expectedRevision: 2,
+            cleanupManifest: cleanupManifestEnvelope
           });
           const migrationState = await idbApi.readMigrationState(secondDb);
           let normalReadBlocked = false;
@@ -262,6 +269,8 @@ if (!browserType) {
             oldVaultId: oldContext.vaultId,
             promotionCleanupPending: promotion.cleanupPending,
             migrationState: migrationState.stage,
+            cleanupManifestVaultId: migrationState.cleanupManifest.vaultId,
+            cleanupManifestRevision: migrationState.cleanupManifest.revision,
             normalReadBlocked,
             migrationVerifiedVaultId: migrationVerification.vaultId,
             migrationPlaintextValue: JSON.parse(migrationPlaintext).value,
@@ -292,6 +301,8 @@ if (!browserType) {
       assert.equal(result.beforePromotionVaultId, result.oldVaultId);
       assert.equal(result.promotionCleanupPending, true);
       assert.equal(result.migrationState, "cleanupPending");
+      assert.equal(result.cleanupManifestVaultId, result.expectedStagedVaultId);
+      assert.equal(result.cleanupManifestRevision, 2);
       assert.equal(result.normalReadBlocked, true);
       assert.equal(result.migrationVerifiedVaultId, result.expectedStagedVaultId);
       assert.equal(result.migrationPlaintextValue, "migrated");
