@@ -448,6 +448,9 @@ if (!browserType) {
               normalReadBlocked: false,
               marker: await idbApi.readMigrationState(dbB)
             };
+            partial.cleanupManifestContainsPlaintext =
+              JSON.stringify(partial.marker.cleanupManifest).includes(rawB) ||
+              JSON.stringify(partial.marker.cleanupManifest).includes("snapshot-b");
             try {
               await idbApi.readActive(dbB);
             } catch (readError) {
@@ -560,6 +563,7 @@ if (!browserType) {
       assert.notEqual(result.partial.legacyKeyAfterFailure, null);
       assert.equal(result.partial.normalReadBlocked, true);
       assert.equal(result.partial.marker.stage, "cleanupPending");
+      assert.equal(result.partial.cleanupManifestContainsPlaintext, false);
       assert.equal(result.wrongPasswordRejected, true);
       assert.equal(result.resumed.revision, 1);
       assert.equal(result.resumed.cleanupPending, false);
