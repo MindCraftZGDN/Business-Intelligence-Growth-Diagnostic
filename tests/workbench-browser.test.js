@@ -570,7 +570,27 @@ if (!browserType) {
             recoveryStorage.getItem("bigo_workbench_recovery_backup_" + keys[0]) === "plaintext-recovery";
         }
 
-        return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked };
+        const dbD = await openFreshDb("orphan-staging");
+        const stagingStorage = new MemoryStorage({ [keys[0]]: rawA });
+        let orphanStaging;
+        try {
+          const orphanContext = await cryptoApi.createVaultContext("Orphan Staging Recovery Phrase 2026!");
+          const orphanEnvelope = await cryptoApi.seal(JSON.stringify({ schemaVersion: 5 }), orphanContext, 1);
+          const orphanToken = "orphan-staging-token-2026";
+          await idbApi.writeStaging(dbD, orphanToken, orphanEnvelope);
+          orphanStaging = await migrationApi.discardUnpromotedStaging({
+            db: dbD,
+            confirmDiscard: true
+          });
+          orphanStaging.remainingRecord = await idbApi.readStagingRecord(dbD);
+          orphanStaging.activeVault = await idbApi.readActive(dbD);
+          orphanStaging.legacyValuePreserved = stagingStorage.getItem(keys[0]) === rawA;
+        } finally {
+          dbD.close();
+          await idbApi.deleteDatabase(dbD.name);
+        }
+
+        return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked, orphanStaging };
       });
 
       assert.equal(result.happy.revision, 1);
@@ -601,6 +621,11 @@ if (!browserType) {
       assert.equal(result.changedWrite.finalResumeComplete, true);
       assert.equal(result.changedWrite.legacyRemoved, true);
       assert.equal(result.recoveryBlocked, true);
+      assert.equal(result.orphanStaging.discarded, true);
+      assert.equal(result.orphanStaging.cleanupPending, undefined);
+      assert.equal(result.orphanStaging.remainingRecord, null);
+      assert.equal(result.orphanStaging.activeVault, null);
+      assert.equal(result.orphanStaging.legacyStorageUntouched, true);
     });
   });
 
