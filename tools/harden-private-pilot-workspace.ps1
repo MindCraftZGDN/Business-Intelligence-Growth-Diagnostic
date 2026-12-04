@@ -18,16 +18,27 @@ function Get-WorkspaceObjects {
         throw "Путь workspace должен указывать на существующую папку."
     }
 
-    $objects = @($rootItem)
-    $descendants = @(Get-ChildItem -LiteralPath $Path -Force -Recurse -ErrorAction Stop)
-    foreach ($item in $descendants) {
-        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw "Reparse point, symlink или junction запрещён внутри workspace: $($item.FullName)"
+    $objects = New-Object System.Collections.Generic.List[System.IO.FileSystemInfo]
+    $objects.Add($rootItem)
+    $pendingDirectories = New-Object System.Collections.Generic.Stack[string]
+    $pendingDirectories.Push($rootItem.FullName)
+
+    # Enumerate one directory at a time. Never recurse through a reparse point.
+    while ($pendingDirectories.Count -gt 0) {
+        $currentDirectory = $pendingDirectories.Pop()
+        $children = @(Get-ChildItem -LiteralPath $currentDirectory -Force -ErrorAction Stop)
+        foreach ($item in $children) {
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "Reparse point, symlink или junction запрещён внутри workspace: $($item.FullName)"
+            }
+            $objects.Add($item)
+            if ($item.PSIsContainer) {
+                $pendingDirectories.Push($item.FullName)
+            }
         }
-        $objects += $item
     }
 
-    return ,$objects
+    return ,$objects.ToArray()
 }
 
 function Get-AclFindings {
