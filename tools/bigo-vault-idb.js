@@ -443,8 +443,7 @@
     });
   }
 
-  function readStaging(db, token) {
-    validateToken(token);
+  function readStagingRecord(db) {
     return new Promise((resolve, reject) => {
       let result = null;
       let failure = null;
@@ -458,15 +457,17 @@
             result = null;
             return;
           }
-          if (record.token !== token) {
-            failure = conflict("Staging token не совпадает.");
-            try { tx.abort(); } catch (error) {}
-            return;
-          }
           try {
-            result = validateEnvelope(record.envelope);
+            if (!isPlainObject(record) || record.slot !== STAGING_SLOT) {
+              fail("Структура staging record повреждена.");
+            }
+            validateToken(record.token);
+            result = Object.freeze({
+              token: record.token,
+              envelope: validateEnvelope(record.envelope)
+            });
           } catch (error) {
-            failure = new VaultStorageError("Staging record не содержит корректный encrypted envelope.", error);
+            failure = new VaultStorageError("Staging record не прошёл проверку структуры.", error);
             try { tx.abort(); } catch (abortError) {}
           }
         };
@@ -480,6 +481,16 @@
         reject(new VaultStorageError("Не удалось начать staging read transaction.", error));
       }
     });
+  }
+
+  async function readStaging(db, token) {
+    validateToken(token);
+    const record = await readStagingRecord(db);
+    if (!record) return null;
+    if (record.token !== token) {
+      throw conflict("Staging token не совпадает.");
+    }
+    return record.envelope;
   }
 
   function deleteStaging(db, token) {
@@ -767,6 +778,7 @@
     readActiveForMigrationVerification,
     compareAndSwap,
     writeStaging,
+    readStagingRecord,
     readStaging,
     deleteStaging,
     promoteStaging,
