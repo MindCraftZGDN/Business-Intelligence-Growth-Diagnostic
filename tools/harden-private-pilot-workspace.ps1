@@ -1,0 +1,221 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$WorkspacePath,
+
+    [switch]$Apply
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+function Get-WorkspaceObjects {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $rootItem = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if (-not $rootItem.PSIsContainer) {
+        throw "Путь workspace должен указывать на существующую папку."
+    }
+
+    $objects = @($rootItem)
+    $descendants = @(Get-ChildItem -LiteralPath $Path -Force -Recurse -ErrorAction Stop)
+    foreach ($item in $descendants) {
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Reparse point, symlink или junction запрещён внутри workspace: $($item.FullName)"
+        }
+        $objects += $item
+    }
+
+    return ,$objects
+}
+
+function Get-AclFindings {
+    param(
+        [Parameter(Mandatory = $true)][object[]]$Objects,
+        [Parameter(Mandatory = $true)][string]$WorkspaceFullPath,
+        [Parameter(Mandatory = $true)][System.Security.Principal.SecurityIdentifier]$CurrentSid,
+        [Parameter(Mandatory = $true)][string[]]$AllowedSids
+    )
+
+    $findings = New-Object System.Collections.Generic.List[string]
+    foreach ($item in $Objects) {
+        $acl = Get-Acl -LiteralPath $item.FullName -ErrorAction Stop
+        $objectLabel = $item.FullName
+        if ($item.FullName -ieq $WorkspaceFullPath -and -not $acl.AreAccessRulesProtected) {
+            $findings.Add("$objectLabel : DACL корневой папки всё ещё наследуется от родителя.")
+        }
+
+        if ($acl.Owner -ne $CurrentSid.Value) {
+            $findings.Add("$objectLabel : владелец ACL не является текущим пользователем ($($acl.Owner)).")
+        }
+
+        $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+        if ($rules.Count -ne $AllowedSids.Count) {
+            $findings.Add("$objectLabel : ожидалось ровно $($AllowedSids.Count) ACE, обнаружено $($rules.Count).")
+        }
+
+        $seen = @{}
+        foreach ($rule in $rules) {
+            $sid = $rule.IdentityReference.Value
+            if ($sid -notin $AllowedSids) {
+                $findings.Add("$objectLabel : запрещённый субъект ACL $sid.")
+                continue
+            }
+            if ($seen.ContainsKey($sid)) {
+                $findings.Add("$objectLabel : повторная ACE для $sid.")
+            }
+            $seen[$sid] = $true
+
+            if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) {
+                $findings.Add("$objectLabel : обнаружена запрещающая ACE для $sid.")
+            }
+            if ($rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl) {
+                $findings.Add("$objectLabel : ACE для $sid не равна FullControl.")
+            }
+
+            $expectedInheritance = [System.Security.AccessControl.InheritanceFlags]::None
+            if ($item.PSIsContainer) {
+                $expectedInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+            }
+            if ($rule.InheritanceFlags -ne $expectedInheritance) {
+                $findings.Add("$objectLabel : неверные inheritance flags для $sid.")
+            }
+            if ($rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None) {
+                $findings.Add("$objectLabel : обнаружены неожиданные propagation flags для $sid.")
+            }
+        }
+
+        foreach ($sid in $AllowedSids) {
+            if (-not $seen.ContainsKey($sid)) {
+                $findings.Add("$objectLabel : отсутствует FullControl ACE для $sid.")
+            }
+        }
+    }
+
+    return ,$findings
+}
+
+function Set-RestrictedAcl {
+    param(
+        [Parameter(Mandatory = $true)][System.IO.FileSystemInfo]$Item,
+        [Parameter(Mandatory = $true)][System.Security.Principal.SecurityIdentifier]$CurrentSid,
+        [Parameter(Mandatory = $true)][string[]]$AllowedSids
+    )
+
+    $acl = Get-Acl -LiteralPath $Item.FullName -ErrorAction Stop
+
+    # Remove inherited and explicit ACEs before adding the deliberately small allow-list.
+    $acl.SetAccessRuleProtection($true, $false)
+    $existingRules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+    foreach ($existingRule in $existingRules) {
+        [void]$acl.RemoveAccessRuleSpecific($existingRule)
+    }
+
+    $acl.SetOwner($CurrentSid)
+    $inheritance = [System.Security.AccessControl.InheritanceFlags]::None
+    if ($Item.PSIsContainer) {
+        $inheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+    }
+
+    foreach ($sidText in $AllowedSids) {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier($sidText)
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $sid,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            $inheritance,
+            [System.Security.AccessControl.PropagationFlags]::None,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        [void]$acl.AddAccessRule($rule)
+    }
+
+    Set-Acl -LiteralPath $Item.FullName -AclObject $acl -ErrorAction Stop
+}
+
+try {
+    if (-not [System.IO.Path]::IsPathRooted($WorkspacePath)) {
+        throw "Укажите абсолютный путь к workspace."
+    }
+
+    $workspaceFullPath = [System.IO.Path]::GetFullPath($WorkspacePath).TrimEnd('\', '/')
+    $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..")).TrimEnd('\', '/')
+    $repoPrefix = $repoRoot + [System.IO.Path]::DirectorySeparatorChar
+    if ([string]::Equals($workspaceFullPath, $repoRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        $workspaceFullPath.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Отказ: нельзя изменять ACL клона публичного репозитория BI&GO."
+    }
+
+    if ($workspaceFullPath -notmatch '^[A-Za-z]:\\') {
+        throw "Поддерживается только локальный путь на томе NTFS; UNC и сетевые пути не принимаются."
+    }
+
+    $driveLetter = $workspaceFullPath.Substring(0, 1)
+    $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop | Select-Object -First 1
+    if ($null -eq $volume -or $volume.FileSystem -ne "NTFS") {
+        $fileSystem = if ($null -eq $volume) { "не определена" } else { $volume.FileSystem }
+        throw "Workspace должен находиться на локальном томе NTFS. Обнаружена файловая система: $fileSystem."
+    }
+
+    if (-not (Test-Path -LiteralPath $workspaceFullPath -PathType Container)) {
+        throw "Папка workspace не существует: $workspaceFullPath"
+    }
+
+    # Reject reparse-point ancestors too: the visible path must not redirect elsewhere.
+    $cursor = Get-Item -LiteralPath $workspaceFullPath -Force -ErrorAction Stop
+    while ($null -ne $cursor) {
+        if (($cursor.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Reparse point в пути workspace или его родителях запрещён: $($cursor.FullName)"
+        }
+        $cursor = $cursor.Parent
+    }
+
+    $objects = Get-WorkspaceObjects -Path $workspaceFullPath
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        $currentSid = $identity.User
+        if ($null -eq $currentSid) {
+            throw "Не удалось определить SID текущего пользователя Windows."
+        }
+        $allowedSids = @($currentSid.Value, "S-1-5-18", "S-1-5-32-544") | Select-Object -Unique
+
+        if ($Apply) {
+            # Keep the root first so future files inherit the restricted allow-list.
+            # Existing descendants are then individually normalised.
+            foreach ($item in $objects) {
+                Set-RestrictedAcl -Item $item -CurrentSid $currentSid -AllowedSids $allowedSids
+            }
+        }
+
+        $findings = Get-AclFindings -Objects $objects -WorkspaceFullPath $workspaceFullPath -CurrentSid $currentSid -AllowedSids $allowedSids
+
+        if ($findings.Count -gt 0) {
+            foreach ($finding in $findings) {
+                [Console]::Error.WriteLine("FAIL: " + $finding)
+            }
+            if ($Apply) {
+                [Console]::Error.WriteLine("ACL могли быть изменены частично. Закройте workspace и повторите команду -Apply после исправления причины.")
+            }
+            else {
+                [Console]::Error.WriteLine("Аудит не пройден. Для применения ограниченного ACL запустите скрипт с параметром -Apply.")
+            }
+            exit 1
+        }
+
+        $mode = if ($Apply) { "применены и проверены" } else { "проверены" }
+        Write-Host "NTFS ACL $mode."
+        Write-Host "Объектов: $($objects.Count)."
+        Write-Host "Разрешены только текущий пользователь, SYSTEM и локальная группа Administrators."
+        Write-Host "Это не шифрование и не защита от локальных администраторов, SYSTEM или компрометации текущей учётной записи."
+        exit 0
+    }
+    finally {
+        if ($null -ne $identity) {
+            $identity.Dispose()
+        }
+    }
+}
+catch {
+    [Console]::Error.WriteLine("Ошибка проверки NTFS ACL: " + $_.Exception.Message)
+    exit 1
+}
