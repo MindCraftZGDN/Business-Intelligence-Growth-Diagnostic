@@ -90,9 +90,14 @@ try {
     )
     [void]$workspaceAcl.AddAccessRule($broadRule)
     Set-Acl -LiteralPath $workspace -AclObject $workspaceAcl
+    $tamperedSddlBeforeAudit = (Get-Acl -LiteralPath $workspace).Sddl
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
     if ($LASTEXITCODE -eq 0) {
         throw "NTFS ACL audit пропустил тестовую Everyone ACE."
+    }
+    $tamperedSddlAfterAudit = (Get-Acl -LiteralPath $workspace).Sddl
+    if ($tamperedSddlAfterAudit -ne $tamperedSddlBeforeAudit) {
+        throw "Read-only аудит неожиданно изменил NTFS ACL."
     }
 
     # Re-apply the allow-list and verify that it removes the injected broad ACE.
