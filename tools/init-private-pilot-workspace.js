@@ -53,11 +53,11 @@ $env:BIGO_REPO = "C:\\path\\to\\Business-Intelligence-Growth-Diagnostic"
 $aclTool = Join-Path $env:BIGO_REPO "tools\\harden-private-pilot-workspace.ps1"
 
 # Только аудит; ничего не изменяет
-& $aclTool -WorkspacePath (Get-Location).Path
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $aclTool -WorkspacePath (Get-Location).Path
 if ($LASTEXITCODE -ne 0) { throw "Проверка NTFS ACL не пройдена." }
 
 # Повторно применить ограниченный ACL (изменяет разрешения)
-& $aclTool -WorkspacePath (Get-Location).Path -Apply
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $aclTool -WorkspacePath (Get-Location).Path -Apply
 if ($LASTEXITCODE -ne 0) { throw "Не удалось применить NTFS ACL." }
 
 # Повторный аудит после применения
