@@ -47,7 +47,7 @@ test("creates a private workspace outside the public repository from blank templ
     assert.match(workspaceReadme, /BIGO_REPO/);
     assert.match(workspaceReadme, /diagnostic/);
     assert.match(workspaceReadme, /prioritization/);
-    assert.match(workspaceReadme, /harden-private-pilot-workspace\\.ps1/);
+    assert.match(workspaceReadme, /harden-private-pilot-workspace\.ps1/);
     assert.match(workspaceReadme, /NTFS DACL/i);
     assert.ok(fs.existsSync(path.join(ROOT, "tools/harden-private-pilot-workspace.ps1")));
     const markdownFenceLines = workspaceReadme.split(/\r?\n/)
