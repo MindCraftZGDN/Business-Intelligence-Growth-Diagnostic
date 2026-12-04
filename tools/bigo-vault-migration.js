@@ -182,6 +182,23 @@
     return JSON.stringify(value);
   }
 
+  function comparableNormalizedState(state, parsedSource) {
+    const copy = JSON.parse(JSON.stringify(state));
+    for (const group of ["priorities", "initiatives", "decisions"]) {
+      const rawItems = Array.isArray(parsedSource[group]) ? parsedSource[group] : [];
+      const normalizedItems = Array.isArray(copy[group]) ? copy[group] : [];
+      for (let index = 0; index < normalizedItems.length; index += 1) {
+        const rawItem = rawItems[index];
+        if (!rawItem || !rawItem.id) {
+          // normalizeState() generates an in-memory ID when legacy input omitted one.
+          // The original load and migration re-normalization necessarily get different random IDs.
+          normalizedItems[index].id = "__bigo_generated_legacy_id__";
+        }
+      }
+    }
+    return copy;
+  }
+
 
   function validateSourceRaw(sourceRaw) {
     if (typeof sourceRaw !== "string" || sourceRaw.length === 0) {
@@ -439,7 +456,8 @@
       throw new MigrationError("Не удалось повторно нормализовать исходную legacy запись.", error);
     }
     validateV4State(normalizedSource);
-    if (canonicalJson(normalizedSource) !== canonicalJson(options.state)) {
+    if (canonicalJson(comparableNormalizedState(normalizedSource, parsedSource)) !==
+        canonicalJson(comparableNormalizedState(options.state, parsedSource))) {
       throw new MigrationConflictError("Переданный state не совпадает с повторно нормализованным sourceRaw; миграция не начата.");
     }
 
