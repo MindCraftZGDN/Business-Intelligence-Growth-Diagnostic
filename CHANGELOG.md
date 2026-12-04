@@ -2,6 +2,11 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Усилена связь `sourceRaw` и мигрируемого `state`: coordinator требует точную функцию `normalizeSource` из Workbench, повторно нормализует raw JSON и сравнивает результат со state; только случайно сгенерированные ID для старых записей без ID маскируются при сравнении.
+- Добавлен `discardUnpromotedStaging()` для явного удаления осиротевшей staging-записи после сбоя до promotion; действие разрешено только при отсутствии active vault и cleanup marker, исходный v4 storage не изменяется.
+- Ошибки проверки пароля, localStorage и финального cleanup теперь явно несут `cleanupPending`/`resumeRequired`; marker сохраняется до повторной проверки active ciphertext.
+- Browser tests дополнены legacy records без сохранённых ID, recovery staging до promotion и проверкой отсутствия plaintext в encrypted cleanup manifest.
+
 - Добавлен изолированный `tools/bigo-vault-migration.js`: opt-in миграция нормализованного v4 state в v5 envelope через staging, read-back, decrypt, validation и atomic active promotion.
 - Cleanup manifest со снимком значений v1–v4 ключей шифруется тем же vault key и сохраняется только как encrypted envelope в migration marker; plaintext manifest не записывается в IndexedDB.
 - Очистка legacy keys допускает повтор после сбоя: уже удалённые значения пропускаются, изменённые старой вкладкой не удаляются, а recovery/неизвестные Workbench keys блокируют миграцию.
