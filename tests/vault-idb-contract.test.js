@@ -77,12 +77,12 @@ test("отклоняет отрицательную или некорректн�
   );
 });
 
-test("отклоняет невалидный migration token до доступа к базе", () => {
+test("отклоняет невалидный migration token до доступа к базе", async () => {
   assert.throws(
     () => VaultIDB.writeStaging(null, "short", {}),
     /Migration token/
   );
-  assert.throws(
+  await assert.rejects(
     () => VaultIDB.readStaging(null, "short"),
     /Migration token/
   );
