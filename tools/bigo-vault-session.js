@@ -250,15 +250,18 @@
     function handleMessage(event) {
       if (closed || locked) return;
       const message = event && event.data;
-      if (!isPlainObject(message) || message.vaultId !== vaultId) return;
+      if (!isPlainObject(message) || typeof message.type !== "string" ||
+          typeof message.vaultId !== "string") return;
 
       if (message.type === "LOCK") {
-        lock("remote-lock", false);
+        if (message.vaultId === vaultId) lock("remote-lock", false);
         return;
       }
 
       if (message.type === "REVISION_CHANGED") {
-        if (Number.isSafeInteger(message.revision) && message.revision > revision) {
+        if (message.vaultId !== vaultId) {
+          markStale({ reason: "vault-replaced", revision: Number.isSafeInteger(message.revision) ? message.revision : null });
+        } else if (Number.isSafeInteger(message.revision) && message.revision > revision) {
           markStale({ reason: "revision-changed", revision: message.revision });
         }
         return;
@@ -314,9 +317,11 @@
       try {
         latest = await idbApi.readActive(db);
       } catch (error) {
+        if (locked || closed) throw new VaultSessionLockedError();
         markStale({ reason: "storage-read-error" });
         throw new VaultSessionConflictError("Не удалось проверить последнюю ревизию vault. Сохранение приостановлено.", error);
       }
+      if (locked || closed) throw new VaultSessionLockedError();
 
       if (!latest ||
           latest.vaultId !== vaultId ||
@@ -337,18 +342,25 @@
       validateV5State(initialState);
 
       const migration = await idbApi.readMigrationState(db);
+      if (closed) fail("Session controller закрыт.");
       if (migration) {
         fail("Нельзя создать vault, пока предыдущая миграция не завершила cleanup.");
       }
       const existing = await idbApi.readActive(db);
+      if (closed) fail("Session controller закрыт.");
       if (existing) {
         fail("В этом IndexedDB уже существует vault. Используйте unlock().");
       }
 
       const nextContext = await cryptoApi.createVaultContext(passphrase);
+      if (closed) fail("Session controller закрыт.");
       const plaintext = JSON.stringify(initialState);
       const envelope = await cryptoApi.seal(plaintext, nextContext, 1);
+      if (closed) fail("Session controller закрыт до создания vault.");
       const committed = await idbApi.compareAndSwap(db, { vaultId: null, revision: 0 }, envelope);
+      if (closed) {
+        throw new VaultSessionError("Vault был создан, но session controller закрылся до разблокировки. Повторите unlock().");
+      }
 
       context = nextContext;
       state = cloneState(initialState);
@@ -371,9 +383,11 @@
       if (closed) fail("Session controller закрыт.");
       if (!locked) fail("Vault уже разблокирован.");
       const envelope = await idbApi.readActive(db);
+      if (closed) fail("Session controller закрыт.");
       if (!envelope) fail("В этом IndexedDB нет vault. Сначала создайте защищённый профиль или выполните миграцию v4.");
 
       const opened = await cryptoApi.open(envelope, passphrase);
+      if (closed) fail("Session controller закрыт до завершения unlock.");
       let parsed;
       try {
         parsed = JSON.parse(opened.plaintext);
@@ -410,23 +424,33 @@
       validateV5State(nextState);
       const candidate = cloneState(nextState);
       const plaintext = JSON.stringify(candidate);
-      const nextRevision = revision + 1;
-      const nextEnvelope = await cryptoApi.seal(plaintext, context, nextRevision);
+      const contextAtStart = context;
+      const vaultIdAtStart = vaultId;
+      const expectedRevision = revision;
+      const nextRevision = expectedRevision + 1;
+      const nextEnvelope = await cryptoApi.seal(plaintext, contextAtStart, nextRevision);
 
+      if (closed || locked || context !== contextAtStart) {
+        throw new VaultSessionLockedError("Сессия была заблокирована во время подготовки записи; операция отменена.");
+      }
+      if (!checkExpiry()) {
+        throw new VaultSessionLockedError("Срок сессии истёк во время подготовки записи.");
+      }
+      if (stale || vaultId !== vaultIdAtStart || revision !== expectedRevision) {
+        throw new VaultSessionConflictError("Vault изменился во время подготовки записи; сохранение отменено.");
+      }
+
+      let committed;
       try {
-        const committed = await idbApi.compareAndSwap(
+        committed = await idbApi.compareAndSwap(
           db,
-          { vaultId, revision },
+          { vaultId: vaultIdAtStart, revision: expectedRevision },
           nextEnvelope
         );
-        state = candidate;
-        draftState = null;
-        revision = committed.revision;
-        dirty = false;
-        touch();
-        postMessage({ type: "REVISION_CHANGED", vaultId, revision });
-        return status();
       } catch (error) {
+        if (closed || locked || context !== contextAtStart) {
+          throw new VaultSessionLockedError("Сессия заблокирована; результат незавершённой записи не возвращён в память.");
+        }
         draftState = candidate;
         dirty = true;
         if (error && error.name === "VaultConflictError") {
@@ -436,6 +460,19 @@
         notify("onUnsaved", { reason: "storage-write-failed", status: status() });
         throw new VaultSessionError("Не удалось сохранить vault. Черновик остался только в памяти; экспортируйте его до блокировки.", error);
       }
+
+      postMessage({ type: "REVISION_CHANGED", vaultId: vaultIdAtStart, revision: committed.revision });
+      if (closed || locked || context !== contextAtStart) {
+        // The write was already committed before the lock completed. Do not restore plaintext state.
+        return status();
+      }
+
+      state = candidate;
+      draftState = null;
+      revision = committed.revision;
+      dirty = false;
+      touch();
+      return status();
     }
 
     function getState() {
