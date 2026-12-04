@@ -175,6 +175,15 @@ test("отвергает короткие/слишком длинные passphra
   );
 });
 
+test("не принимает поддельный или смешанный vault context", async () => {
+  const context = await VaultCrypto.createVaultContext(PASSPHRASE);
+  const forgedContext = { ...context };
+  await assert.rejects(
+    () => VaultCrypto.seal("forged", forgedContext, 1),
+    /Контекст vault некорректен/
+  );
+});
+
 test("контейнер не содержит парольную фразу или исходный plaintext", async () => {
   const context = await VaultCrypto.createVaultContext(PASSPHRASE);
   const envelope = await VaultCrypto.seal(PAYLOAD, context, 1);
