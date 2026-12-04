@@ -26,6 +26,8 @@
     constructor(message, cause) {
       super(message);
       this.name = "MigrationError";
+      this.cleanupPending = false;
+      this.resumeRequired = false;
       if (cause !== undefined) this.cause = cause;
     }
   }
