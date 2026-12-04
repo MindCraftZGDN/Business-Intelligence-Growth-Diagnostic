@@ -427,10 +427,16 @@
     async function save(nextState) {
       lockedGuard();
       if (!checkExpiry()) throw new VaultSessionLockedError();
-      if (stale) throw new VaultSessionConflictError("Vault устарел из-за изменений в другой вкладке. Обновите его перед сохранением.");
 
       validateV5State(nextState);
       const candidate = cloneState(nextState);
+      if (stale) {
+        draftState = candidate;
+        dirty = true;
+        notify("onUnsaved", { reason: "stale-vault", status: status() });
+        throw new VaultSessionConflictError("Vault устарел из-за изменений в другой вкладке. Черновик сохранён в памяти; обновите его перед следующим сохранением.");
+      }
+
       const plaintext = JSON.stringify(candidate);
       const contextAtStart = context;
       const vaultIdAtStart = vaultId;
@@ -445,7 +451,10 @@
         throw new VaultSessionLockedError("Срок сессии истёк во время подготовки записи.");
       }
       if (stale || vaultId !== vaultIdAtStart || revision !== expectedRevision) {
-        throw new VaultSessionConflictError("Vault изменился во время подготовки записи; сохранение отменено.");
+        draftState = candidate;
+        dirty = true;
+        notify("onUnsaved", { reason: "stale-vault", status: status() });
+        throw new VaultSessionConflictError("Vault изменился во время подготовки записи; черновик сохранён в памяти.", null);
       }
 
       let committed;
