@@ -18,6 +18,7 @@ test("экспортирует versioned IndexedDB adapter и migration operatio
     "readStagingRecord",
     "readStaging",
     "deleteStaging",
+    "discardStagingIfUnpromoted",
     "promoteStaging",
     "readMigrationState",
     "clearMigrationState"
