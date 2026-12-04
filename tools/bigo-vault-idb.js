@@ -303,8 +303,10 @@
       let failure = null;
       let tx;
       let activeLoaded = false;
+      let stagingLoaded = false;
       let markerLoaded = false;
       let currentRecord = null;
+      let stagingRecord = null;
       let markerRecord = null;
       let processed = false;
 
@@ -312,14 +314,20 @@
         tx = db.transaction([VAULT_STORE, CONTROL_STORE], "readwrite");
         const vaultStore = tx.objectStore(VAULT_STORE);
         const activeRequest = vaultStore.get(ACTIVE_SLOT);
+        const stagingRequest = vaultStore.get(STAGING_SLOT);
         const markerRequest = tx.objectStore(CONTROL_STORE).get(MIGRATION_KEY);
 
         const commitIfCurrent = () => {
-          if (processed || !activeLoaded || !markerLoaded) return;
+          if (processed || !activeLoaded || !stagingLoaded || !markerLoaded) return;
           processed = true;
 
           if (markerRecord) {
             failure = new VaultStorageError("Запись заблокирована до завершения очистки plaintext-legacy данных.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+          if (stagingRecord) {
+            failure = new VaultStorageError("Запись заблокирована незавершённой staging migration.");
             try { tx.abort(); } catch (error) {}
             return;
           }
@@ -343,6 +351,11 @@
           activeLoaded = true;
           commitIfCurrent();
         };
+        stagingRequest.onsuccess = () => {
+          stagingRecord = stagingRequest.result || null;
+          stagingLoaded = true;
+          commitIfCurrent();
+        };
         markerRequest.onsuccess = () => {
           markerRecord = markerRequest.result || null;
           markerLoaded = true;
@@ -350,6 +363,9 @@
         };
         activeRequest.onerror = () => {
           failure = new VaultStorageError("Не удалось проверить текущую revision IndexedDB.", activeRequest.error);
+        };
+        stagingRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить staging перед записью.", stagingRequest.error);
         };
         markerRequest.onerror = () => {
           failure = new VaultStorageError("Не удалось проверить migration marker перед записью.", markerRequest.error);
