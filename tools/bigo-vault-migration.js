@@ -171,6 +171,18 @@
     return state;
   }
 
+  function canonicalJson(value) {
+    if (Array.isArray(value)) {
+      return "[" + value.map(canonicalJson).join(",") + "]";
+    }
+    if (value && typeof value === "object") {
+      const keys = Object.keys(value).sort();
+      return "{" + keys.map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+    }
+    return JSON.stringify(value);
+  }
+
+
   function validateSourceRaw(sourceRaw) {
     if (typeof sourceRaw !== "string" || sourceRaw.length === 0) {
       fail("Исходный legacy key пуст или не является строкой.");
@@ -405,12 +417,32 @@
         !STORAGE_KEYS.includes(options.sourceKey)) {
       fail("Передайте точный исходный raw value и ключ, выбранный loadState().");
     }
+    if (typeof options.normalizeSource !== "function") {
+      fail("Передайте normalizeSource — ту же функцию normalizeState(), которой Workbench загрузил исходную legacy запись.");
+    }
     validateV4State(options.state);
 
     const dependencies = getDependencies(options);
     validateStorage(options.storage);
 
     const sourceSchemaVersion = validateSourceRaw(options.sourceRaw);
+    let parsedSource;
+    try {
+      parsedSource = JSON.parse(options.sourceRaw);
+    } catch (error) {
+      fail("Исходная legacy запись не является корректным JSON.");
+    }
+    let normalizedSource;
+    try {
+      normalizedSource = await options.normalizeSource(parsedSource);
+    } catch (error) {
+      throw new MigrationError("Не удалось повторно нормализовать исходную legacy запись.", error);
+    }
+    validateV4State(normalizedSource);
+    if (canonicalJson(normalizedSource) !== canonicalJson(options.state)) {
+      throw new MigrationConflictError("Переданный state не совпадает с повторно нормализованным sourceRaw; миграция не начата.");
+    }
+
     const snapshot = captureLegacyStorage(options.storage);
     ensureNoUnresolvedKeys(snapshot);
 
