@@ -84,6 +84,67 @@ test("rejects invalid idle/absolute timeout configuration", () => {
   }), /Absolute timeout не может быть меньше/);
 });
 
+test("does not start a database write when the session locks during async encryption", async () => {
+  let active = null;
+  let compareCalls = 0;
+  let sealCalls = 0;
+  let releasePendingSeal;
+  const context = { vaultId: "test-vault-context" };
+  const idbApi = {
+    readActive: async () => active,
+    readMigrationState: async () => null,
+    readStagingRecord: async () => null,
+    compareAndSwap: async (db, expected, envelope) => {
+      compareCalls += 1;
+      active = envelope;
+      return { vaultId: envelope.vaultId, revision: envelope.revision };
+    }
+  };
+  const cryptoApi = {
+    createVaultContext: async () => context,
+    seal: async (plaintext, vaultContext, revision) => {
+      sealCalls += 1;
+      if (sealCalls === 2) {
+        return new Promise(resolve => {
+          releasePendingSeal = () => resolve({
+            vaultId: vaultContext.vaultId,
+            revision,
+            plaintext
+          });
+        });
+      }
+      return { vaultId: vaultContext.vaultId, revision, plaintext };
+    },
+    open: async () => ({})
+  };
+  const session = Session.createSession({
+    db: fakeDb(),
+    cryptoApi,
+    idbApi,
+    BroadcastChannelCtor: null,
+    document: null
+  });
+
+  await session.createVault("Long Enough Session Test Phrase 2026!", makeState());
+  assert.equal(compareCalls, 1);
+  const nextState = makeState();
+  nextState.finance = { leads: 123 };
+
+  const pendingSave = session.save(nextState);
+  assert.equal(typeof releasePendingSeal, "function");
+  session.lock("manual-during-encryption");
+  releasePendingSeal();
+
+  await assert.rejects(
+    () => pendingSave,
+    error => error.name === "VaultSessionLockedError"
+  );
+  assert.equal(compareCalls, 1, "CAS must not start after the session was locked.");
+  assert.equal(session.getStatus().locked, true);
+  assert.equal(session.isUnlocked(), false);
+  session.close();
+});
+
 test("uses database-scoped channel names unless an explicit name is provided", () => {
   let firstName = null;
   const channel = { postMessage() {}, close() {} };
