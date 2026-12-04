@@ -183,7 +183,14 @@ if (!browserType) {
           const cleanupManifestEnvelope = await cryptoApi.seal(JSON.stringify({
             format: "bigo-v4-plaintext-cleanup-manifest",
             version: 1,
-            entries: [{ key: "bigo_workbench_alpha_v4", value: "{\\"schemaVersion\\":4}" }]
+            sourceKey: "bigo_workbench_alpha_v4",
+            sourceSchemaVersion: 4,
+            entries: [
+              { key: "bigo_workbench_alpha_v4", value: "legacy-v4-snapshot" },
+              { key: "bigo_workbench_alpha_v3", value: null },
+              { key: "bigo_workbench_alpha_v2", value: null },
+              { key: "bigo_workbench_alpha_v1", value: null }
+            ]
           }), newContext, 2);
           const tokenBytes = new Uint8Array(16);
           crypto.getRandomValues(tokenBytes);
