@@ -665,6 +665,7 @@
     captureLegacyStorage,
     validateV4State,
     validateV5State,
+    validateSourceRaw,
     validateCleanupManifest,
     migrateV4ToV5,
     discardUnpromotedStaging,
