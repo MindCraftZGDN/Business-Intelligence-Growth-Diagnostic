@@ -78,6 +78,7 @@
     if (!idbApi ||
         typeof idbApi.readActive !== "function" ||
         typeof idbApi.readMigrationState !== "function" ||
+        typeof idbApi.readStagingRecord !== "function" ||
         typeof idbApi.compareAndSwap !== "function") {
       fail("Не загружен совместимый BigoVaultIDB.");
     }
@@ -143,9 +144,11 @@
     let channel = null;
     let channelAvailable = false;
 
+    const defaultChannelName = DEFAULT_CHANNEL_NAME + ":" +
+      (typeof db.name === "string" && db.name ? db.name : "default");
     const channelName = typeof options.channelName === "string" && options.channelName.length > 0
       ? options.channelName
-      : DEFAULT_CHANNEL_NAME;
+      : defaultChannelName;
 
     function notify(name, payload) {
       const callback = callbacks[name];
@@ -350,6 +353,11 @@
       if (closed) fail("Session controller закрыт.");
       if (existing) {
         fail("В этом IndexedDB уже существует vault. Используйте unlock().");
+      }
+      const staging = await idbApi.readStagingRecord(db);
+      if (closed) fail("Session controller закрыт.");
+      if (staging) {
+        fail("В IndexedDB осталась незавершённая staging запись. Сначала восстановите или явно удалите её.");
       }
 
       const nextContext = await cryptoApi.createVaultContext(passphrase);
