@@ -61,7 +61,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $aclTool -WorkspacePath 
 if ($LASTEXITCODE -ne 0) { throw "Не удалось применить NTFS ACL." }
 
 # Повторный аудит после применения
-& $aclTool -WorkspacePath (Get-Location).Path
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $aclTool -WorkspacePath (Get-Location).Path
 if ($LASTEXITCODE -ne 0) { throw "Повторная проверка NTFS ACL не пройдена." }
 \`\`\`
 
