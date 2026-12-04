@@ -44,6 +44,7 @@
       super(message, cause);
       this.name = "MigrationCleanupPendingError";
       this.cleanupPending = true;
+      this.resumeRequired = true;
     }
   }
 
