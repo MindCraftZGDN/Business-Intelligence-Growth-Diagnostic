@@ -76,7 +76,6 @@
         typeof idbApi.readActiveForMigrationVerification !== "function" ||
         typeof idbApi.readMigrationState !== "function" ||
         typeof idbApi.clearMigrationState !== "function" ||
-        typeof idbApi.deleteStaging !== "function" ||
         typeof idbApi.discardStagingIfUnpromoted !== "function") {
       fail("Не загружен совместимый BigoVaultIDB.");
     }
@@ -581,7 +580,7 @@
     } catch (error) {
       if (!promoted && token) {
         try {
-          await dependencies.idbApi.deleteStaging(options.db, token);
+          await dependencies.idbApi.discardStagingIfUnpromoted(options.db, token);
         } catch (cleanupError) {
           throw new MigrationError(
             "Миграция прервана до promotion, но временную staging запись не удалось удалить. Проверьте IndexedDB recovery.",
