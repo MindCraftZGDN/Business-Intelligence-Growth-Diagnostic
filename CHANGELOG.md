@@ -2,6 +2,8 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлен `docs/28-workbench-v5-ui-integration-plan.md`: locked bootstrap, create/unlock/opt-in migration flows, persistence facade, UI state machine, failure-injection matrix и release gates для интеграции v5.
+
 - Добавлен изолированный `tools/bigo-vault-session.js`: locked-by-default create/unlock/save/lock controller поверх v5 crypto и IndexedDB adapter.
 - Реализованы idle timeout 15 минут, absolute timeout 8 часов и предварительное `onLockWarning` (по умолчанию за 60 секунд); пользовательская активность продлевает только idle deadline.
 - Сессия синхронизирует `LOCK` и `REVISION_CHANGED` через database-scoped BroadcastChannel; сообщения содержат только тип, vaultId, revision и причину, без payload/пароля/ключей.
