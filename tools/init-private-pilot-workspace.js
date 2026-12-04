@@ -228,7 +228,20 @@ function hardenWindowsWorkspace(workspaceRoot, repoRoot) {
     "-Apply"
   ], {
     encoding: "utf8",
-    windowsHide: true
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PSModulePath: [
+        path.join(
+          process.env.SystemRoot || "C:\\Windows",
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "Modules"
+        ),
+        process.env.PSModulePath
+      ].filter(Boolean).join(path.delimiter)
+    }
   });
 
   if (result.error) {
