@@ -184,6 +184,7 @@ if (!browserType) {
           const token = Array.from(tokenBytes, b => b.toString(16).padStart(2, "0")).join("");
 
           await idbApi.writeStaging(firstDb, token, stagedEnvelope);
+          const stagedRecordAfterRestart = await idbApi.readStagingRecord(secondDb);
           const stagedRead = await idbApi.readStaging(secondDb, token);
           let wrongTokenRejected = false;
           try {
@@ -225,6 +226,13 @@ if (!browserType) {
           } catch (error) {
             writeBlockedDuringCleanup = error.name === "VaultStorageError";
           }
+          const attemptedStaging = await cryptoApi.seal(JSON.stringify({ value: "staging-must-not-write" }), newContext, 1);
+          let stagingWriteBlockedDuringCleanup = false;
+          try {
+            await idbApi.writeStaging(firstDb, "staging-token-while-cleanup", attemptedStaging);
+          } catch (error) {
+            stagingWriteBlockedDuringCleanup = error.name === "VaultStorageError";
+          }
 
           let mismatchedCleanupRejected = false;
           try {
@@ -256,6 +264,8 @@ if (!browserType) {
             winnerRevision: concurrentWinner.revision,
             winnerValue: JSON.parse(winnerPlaintext).value,
             stagedReadValue: stagedRead.vaultId,
+            stagedRecordTokenMatches: stagedRecordAfterRestart.token === token,
+            stagedRecordVaultId: stagedRecordAfterRestart.envelope.vaultId,
             expectedStagedVaultId: newContext.vaultId,
             wrongTokenRejected,
             beforePromotionVaultId: beforePromotion.vaultId,
@@ -266,6 +276,7 @@ if (!browserType) {
             migrationVerifiedVaultId: migrationVerification.vaultId,
             migrationPlaintextValue: JSON.parse(migrationPlaintext).value,
             writeBlockedDuringCleanup,
+            stagingWriteBlockedDuringCleanup,
             mismatchedCleanupRejected,
             markerBeforeClear: markerBeforeClear.stage,
             cleared,
@@ -288,6 +299,8 @@ if (!browserType) {
       assert.equal(result.winnerRevision, 2);
       assert.ok(["writer-A", "writer-B"].includes(result.winnerValue));
       assert.equal(result.stagedReadValue, result.expectedStagedVaultId);
+      assert.equal(result.stagedRecordTokenMatches, true);
+      assert.equal(result.stagedRecordVaultId, result.expectedStagedVaultId);
       assert.equal(result.wrongTokenRejected, true);
       assert.equal(result.beforePromotionVaultId, result.oldVaultId);
       assert.equal(result.promotionCleanupPending, true);
@@ -296,6 +309,7 @@ if (!browserType) {
       assert.equal(result.migrationVerifiedVaultId, result.expectedStagedVaultId);
       assert.equal(result.migrationPlaintextValue, "migrated");
       assert.equal(result.writeBlockedDuringCleanup, true);
+      assert.equal(result.stagingWriteBlockedDuringCleanup, true);
       assert.equal(result.mismatchedCleanupRejected, true);
       assert.equal(result.markerBeforeClear, "cleanupPending");
       assert.equal(result.cleared, true);
