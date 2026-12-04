@@ -248,6 +248,88 @@ test("emits deterministic idle and absolute lock warnings before blocking", asyn
   });
 });
 
+test("user activity resets idle deadline but never moves the absolute deadline", async () => {
+  let currentTime = 0;
+  let nextTimerId = 0;
+  const timers = new Map();
+  const warnings = [];
+  let lockedReason = null;
+  let active = null;
+
+  const fakeSetTimeout = (callback, delay) => {
+    const id = ++nextTimerId;
+    timers.set(id, { callback, at: currentTime + delay });
+    return id;
+  };
+  const fakeClearTimeout = id => timers.delete(id);
+  const advance = milliseconds => {
+    const target = currentTime + milliseconds;
+    while (true) {
+      const due = Array.from(timers.entries())
+        .filter(([, timer]) => timer.at <= target)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      const [id, timer] = due;
+      timers.delete(id);
+      currentTime = timer.at;
+      timer.callback();
+    }
+    currentTime = target;
+  };
+
+  const context = { vaultId: "activity-test-vault" };
+  const cryptoApi = {
+    createVaultContext: async () => context,
+    seal: async (plaintext, vaultContext, revision) => ({
+      vaultId: vaultContext.vaultId,
+      revision,
+      ciphertext: "test-only"
+    }),
+    open: async () => ({})
+  };
+  const idbApi = {
+    readActive: async () => active,
+    readMigrationState: async () => null,
+    readStagingRecord: async () => null,
+    compareAndSwap: async (db, expected, envelope) => {
+      active = envelope;
+      return { vaultId: envelope.vaultId, revision: envelope.revision };
+    }
+  };
+  const session = Session.createSession({
+    db: fakeDb(),
+    cryptoApi,
+    idbApi,
+    idleTimeoutMs: 1000,
+    absoluteTimeoutMs: 3000,
+    lockWarningMs: 100,
+    now: () => currentTime,
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    BroadcastChannelCtor: null,
+    document: null,
+    onLockWarning: event => warnings.push({ reason: event.reason, at: currentTime }),
+    onLocked: event => { lockedReason = event.reason; }
+  });
+
+  await session.createVault("Idle Versus Absolute Deadline Phrase 2026!", makeState());
+  advance(850);
+  assert.equal(session.touch(), true);
+  advance(900);
+  assert.equal(warnings.filter(x => x.reason === "idle-timeout").length, 1);
+  assert.equal(session.touch(), true);
+  advance(900);
+  assert.equal(warnings.filter(x => x.reason === "idle-timeout").length, 2);
+  assert.equal(session.touch(), true);
+  advance(250);
+  assert.equal(warnings.filter(x => x.reason === "absolute-timeout").length, 1);
+  assert.equal(session.isUnlocked(), true);
+  advance(100);
+  assert.equal(session.getStatus().locked, true);
+  assert.equal(lockedReason, "absolute-timeout");
+  session.close();
+});
+
 test("uses database-scoped channel names unless an explicit name is provided", () => {
   let firstName = null;
   const channel = { postMessage() {}, close() {} };
