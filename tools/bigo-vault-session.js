@@ -333,6 +333,7 @@
           timeRemainingMs: absoluteRemaining,
           status: status()
         });
+        if (locked || closed) return false;
       }
       if (!idleWarningSent && idleRemaining <= lockWarningMs) {
         idleWarningSent = true;
@@ -341,6 +342,7 @@
           timeRemainingMs: idleRemaining,
           status: status()
         });
+        if (locked || closed) return false;
       }
       scheduleExpiry();
       return true;
@@ -348,8 +350,30 @@
 
     function touch() {
       if (locked || closed) return false;
-      if (!checkExpiry()) return false;
-      lastActivityAt = now();
+      const currentTime = now();
+      const absoluteElapsed = currentTime - createdAt;
+      const idleElapsed = currentTime - lastActivityAt;
+      if (absoluteElapsed >= absoluteTimeoutMs) {
+        lock("absolute-timeout");
+        return false;
+      }
+      if (idleElapsed >= idleTimeoutMs) {
+        lock("idle-timeout");
+        return false;
+      }
+
+      const absoluteRemaining = absoluteTimeoutMs - absoluteElapsed;
+      if (!absoluteWarningSent && absoluteRemaining <= lockWarningMs) {
+        absoluteWarningSent = true;
+        notify("onLockWarning", {
+          reason: "absolute-timeout",
+          timeRemainingMs: absoluteRemaining,
+          status: status()
+        });
+        if (locked || closed) return false;
+      }
+
+      lastActivityAt = currentTime;
       idleWarningSent = false;
       scheduleExpiry();
       return true;
