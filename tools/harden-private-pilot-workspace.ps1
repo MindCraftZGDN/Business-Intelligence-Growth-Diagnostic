@@ -41,6 +41,81 @@ function Get-WorkspaceObjects {
     return ,$objects.ToArray()
 }
 
+function Assert-NoHardLinks {
+    param([Parameter(Mandatory = $true)][object[]]$Objects)
+
+    if ($null -eq ("BigoAclNative.NativeMethods" -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace BigoAclNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ByHandleFileInformation {
+        public uint FileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    public static class NativeMethods {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern SafeFileHandle CreateFile(
+            string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
+            uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetFileInformationByHandle(
+            SafeFileHandle handle, out ByHandleFileInformation information);
+    }
+}
+'@
+    }
+
+    foreach ($item in $Objects) {
+        if ($item.PSIsContainer) {
+            continue
+        }
+
+        $handle = [BigoAclNative.NativeMethods]::CreateFile(
+            $item.FullName,
+            0x80,
+            7,
+            [IntPtr]::Zero,
+            3,
+            0x02000000,
+            [IntPtr]::Zero
+        )
+        if ($handle.IsInvalid) {
+            $nativeError = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+            $handle.Dispose()
+            throw "Не удалось безопасно проверить NTFS hard links: $($item.FullName), Win32=$nativeError"
+        }
+
+        try {
+            $information = New-Object BigoAclNative.ByHandleFileInformation
+            if (-not [BigoAclNative.NativeMethods]::GetFileInformationByHandle($handle, [ref]$information)) {
+                $nativeError = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Не удалось получить сведения NTFS file handle: $($item.FullName), Win32=$nativeError"
+            }
+            if ($information.NumberOfLinks -ne 1) {
+                throw "Файл имеет $($information.NumberOfLinks) hard links; безопасное изменение ACL отклонено: $($item.FullName)"
+            }
+        }
+        finally {
+            $handle.Dispose()
+        }
+    }
+}
+
 function Get-AclFindings {
     param(
         [Parameter(Mandatory = $true)][object[]]$Objects,
@@ -183,6 +258,7 @@ try {
     }
 
     $objects = Get-WorkspaceObjects -Path $workspaceFullPath
+    Assert-NoHardLinks -Objects $objects
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     try {
         $currentSid = $identity.User
