@@ -105,6 +105,29 @@ try {
         throw "Повторный аудит NTFS ACL не пройден."
     }
 
+    # A hard link to a file outside the workspace must be detected before any ACL change.
+    $outsideHardLinkTarget = Join-Path $parent "outside-hardlink-target.txt"
+    [System.IO.File]::WriteAllText($outsideHardLinkTarget, "external target")
+    $externalAclBefore = (Get-Acl -LiteralPath $outsideHardLinkTarget).Sddl
+    $hardLinkPath = Join-Path $workspace "pack/hardlink-probe.txt"
+    & cmd.exe /c "mklink /H `"$hardLinkPath`" `"$outsideHardLinkTarget`""
+    if ($LASTEXITCODE -ne 0) {
+        throw "Не удалось создать тестовый NTFS hard link."
+    }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace -Apply
+    $hardLinkExitCode = $LASTEXITCODE
+    Remove-Item -LiteralPath $hardLinkPath -Force
+    if ($hardLinkExitCode -eq 0) {
+        throw "NTFS ACL tool не обнаружил hard link на файл вне workspace."
+    }
+    $externalAclAfter = (Get-Acl -LiteralPath $outsideHardLinkTarget).Sddl
+    if ($externalAclAfter -ne $externalAclBefore) {
+        throw "ACL внешнего hard-link target изменился после отказа."
+    }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
+    if ($LASTEXITCODE -ne 0) {
+        throw "ACL workspace изменился после отказа обрабатывать hard link."
+    }
     # The helper must refuse to change permissions under the public repository.
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $repoRoot -Apply
     if ($LASTEXITCODE -eq 0) {
