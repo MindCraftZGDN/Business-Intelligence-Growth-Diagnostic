@@ -27,6 +27,7 @@
   const MAX_PLAINTEXT_BYTES = 5 * 1024 * 1024;
   const MAX_CIPHERTEXT_BYTES = MAX_PLAINTEXT_BYTES + 16;
   const encoder = new TextEncoder();
+  const trustedContexts = new WeakSet();
 
   function fail(message) {
     throw new Error(message);
@@ -155,8 +156,15 @@
     );
   }
 
+  function registerVaultContext(vaultId, salt, key) {
+    const context = Object.freeze({ vaultId, salt, key });
+    trustedContexts.add(context);
+    return context;
+  }
+
   function validateVaultContext(context) {
     if (!isPlainObject(context) ||
+        !trustedContexts.has(context) ||
         typeof context.vaultId !== "string" ||
         typeof context.salt !== "string" ||
         !context.key ||
@@ -164,6 +172,7 @@
         context.key.extractable !== false ||
         !context.key.algorithm ||
         context.key.algorithm.name !== CIPHER_NAME ||
+        context.key.algorithm.length !== KEY_LENGTH ||
         !Array.isArray(context.key.usages) ||
         !context.key.usages.includes("encrypt") ||
         !context.key.usages.includes("decrypt")) {
@@ -249,11 +258,7 @@
     const vaultId = toBase64Url(randomBytes(VAULT_ID_BYTES));
     try {
       const key = await deriveVaultKey(passphraseBytes, salt);
-      return Object.freeze({
-        vaultId,
-        salt: toBase64(salt),
-        key
-      });
+      return registerVaultContext(vaultId, toBase64(salt), key);
     } finally {
       passphraseBytes.fill(0);
     }
@@ -348,11 +353,7 @@
         return Object.freeze({
           plaintext,
           revision: envelope.revision,
-          context: Object.freeze({
-            vaultId: envelope.vaultId,
-            salt: envelope.kdf.salt,
-            key
-          })
+          context: registerVaultContext(envelope.vaultId, envelope.kdf.salt, key)
         });
       } finally {
         plaintextBytes.fill(0);
