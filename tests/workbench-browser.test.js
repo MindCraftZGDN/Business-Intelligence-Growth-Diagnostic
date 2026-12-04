@@ -806,6 +806,7 @@ if (!browserType) {
         const observer = new BroadcastChannel(channelName);
         observer.onmessage = event => messages.push(event.data);
         let remoteLockReason = null;
+        let hadUnsavedAtRemoteLock = false;
         let conflictCount = 0;
         let sessionA = null;
         let sessionB = null;
@@ -816,7 +817,12 @@ if (!browserType) {
             cryptoApi,
             idbApi,
             channelName,
-            onLocked: event => { if (event.reason === "remote-lock") remoteLockReason = event.reason; }
+            onLocked: event => {
+              if (event.reason === "remote-lock") {
+                remoteLockReason = event.reason;
+                hadUnsavedAtRemoteLock = event.hadUnsavedChanges;
+              }
+            }
           });
           sessionB = sessionApi.createSession({
             db: dbB,
@@ -925,6 +931,7 @@ if (!browserType) {
             remoteLocked,
             remoteDraftCleared,
             lockCallbackObserved,
+            hadUnsavedAtRemoteLock,
             allowedMessageShapes,
             noBusinessPayloadBroadcast,
             idleLocked,
@@ -955,6 +962,7 @@ if (!browserType) {
       assert.equal(result.remoteLocked, true);
       assert.equal(result.remoteDraftCleared, true);
       assert.equal(result.lockCallbackObserved, true);
+      assert.equal(result.hadUnsavedAtRemoteLock, true);
       assert.equal(result.allowedMessageShapes, true);
       assert.equal(result.noBusinessPayloadBroadcast, true);
       assert.equal(result.idleLocked, true);
