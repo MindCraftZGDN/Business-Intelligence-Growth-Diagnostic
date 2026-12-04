@@ -216,9 +216,14 @@
     if (!isPlainObject(parsed)) {
       fail("Исходная legacy запись должна содержать JSON object.");
     }
-    const version = Number.isSafeInteger(parsed.schemaVersion) ? parsed.schemaVersion : 1;
-    if (version < 1 || version > 4) {
-      fail("Исходная запись не относится к поддерживаемым схемам v1–v4.");
+    let version = 1;
+    if (Object.prototype.hasOwnProperty.call(parsed, "schemaVersion")) {
+      if (!Number.isSafeInteger(parsed.schemaVersion) ||
+          parsed.schemaVersion < 1 ||
+          parsed.schemaVersion > 4) {
+        fail("Исходная запись содержит неподдерживаемую или некорректную schemaVersion.");
+      }
+      version = parsed.schemaVersion;
     }
     return version;
   }
