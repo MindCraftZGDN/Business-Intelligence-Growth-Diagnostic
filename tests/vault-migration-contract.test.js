@@ -58,6 +58,19 @@ test("validates normalized v4 and encrypted v5 state structures", () => {
   assert.throws(() => Migration.validateV4State({ schemaVersion: 4, diagnostic: [] }), /нормализованным Workbench v4/);
 });
 
+test("validates legacy schemaVersion exactly and treats a missing version as v1", () => {
+  assert.equal(Migration.validateSourceRaw(JSON.stringify({ schemaVersion: 4 })), 4);
+  assert.equal(Migration.validateSourceRaw(JSON.stringify({})), 1);
+  assert.throws(
+    () => Migration.validateSourceRaw(JSON.stringify({ schemaVersion: 5 })),
+    /некорректную schemaVersion/
+  );
+  assert.throws(
+    () => Migration.validateSourceRaw(JSON.stringify({ schemaVersion: "4" })),
+    /некорректную schemaVersion/
+  );
+});
+
 test("captures only explicit legacy keys and identifies recovery/unknown BI&GO namespace keys", () => {
   const storage = makeStorage({
     bigo_workbench_alpha_v4: "{\"schemaVersion\":4}",
