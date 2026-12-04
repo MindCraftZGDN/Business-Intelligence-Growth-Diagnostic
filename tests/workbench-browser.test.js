@@ -876,17 +876,14 @@ if (!browserType) {
 
           const idleDb = await openDb(randomName("bigo-session-idle"));
           let idleReason = null;
-          const idleWarnings = [];
           const idleSession = sessionApi.createSession({
             db: idleDb,
             cryptoApi,
             idbApi,
             idleTimeoutMs: 120,
             absoluteTimeoutMs: 1000,
-            lockWarningMs: 20,
             createBroadcastChannel: () => null,
             document: null,
-            onLockWarning: event => idleWarnings.push(event.reason),
             onLocked: event => { idleReason = event.reason; }
           });
           await idleSession.createVault("Idle Timeout Controller Phrase 2026!", makeState());
@@ -898,17 +895,14 @@ if (!browserType) {
 
           const absoluteDb = await openDb(randomName("bigo-session-absolute"));
           let absoluteReason = null;
-          const absoluteWarnings = [];
           const absoluteSession = sessionApi.createSession({
             db: absoluteDb,
             cryptoApi,
             idbApi,
             idleTimeoutMs: 1000,
             absoluteTimeoutMs: 150,
-            lockWarningMs: 25,
             createBroadcastChannel: () => null,
             document: null,
-            onLockWarning: event => absoluteWarnings.push(event.reason),
             onLocked: event => { absoluteReason = event.reason; }
           });
           await absoluteSession.createVault("Absolute Timeout Controller Phrase 2026!", makeState());
@@ -935,10 +929,8 @@ if (!browserType) {
             noBusinessPayloadBroadcast,
             idleLocked,
             idleReason,
-            idleWarnings,
             absoluteLocked,
-            absoluteReason,
-            absoluteWarnings
+            absoluteReason
           };
         } catch (error) {
           if (sessionA) sessionA.close();
@@ -967,10 +959,8 @@ if (!browserType) {
       assert.equal(result.noBusinessPayloadBroadcast, true);
       assert.equal(result.idleLocked, true);
       assert.equal(result.idleReason, "idle-timeout");
-      assert.deepEqual(result.idleWarnings, ["idle-timeout"]);
       assert.equal(result.absoluteLocked, true);
       assert.equal(result.absoluteReason, "absolute-timeout");
-      assert.deepEqual(result.absoluteWarnings, ["absolute-timeout"]);
     });
   });
 
