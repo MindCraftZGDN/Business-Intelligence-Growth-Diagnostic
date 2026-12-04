@@ -394,7 +394,8 @@ if (!browserType) {
             state: stateA,
             sourceKey: keys[0],
             sourceRaw: rawA,
-            passphrase,
+            normalizeSource: raw => raw,
+passphrase,
             backupConfirmed: true,
             legacyTabsClosed: true
           });
@@ -435,7 +436,8 @@ if (!browserType) {
               state: stateB,
               sourceKey: keys[0],
               sourceRaw: rawB,
-              passphrase,
+              normalizeSource: raw => raw,
+passphrase,
               backupConfirmed: true,
               legacyTabsClosed: true
             });
@@ -497,7 +499,8 @@ if (!browserType) {
               state: stateC,
               sourceKey: keys[0],
               sourceRaw: rawC,
-              passphrase,
+              normalizeSource: raw => raw,
+passphrase,
               backupConfirmed: true,
               legacyTabsClosed: true
             });
@@ -537,7 +540,8 @@ if (!browserType) {
             state: stateA,
             sourceKey: keys[0],
             sourceRaw: rawA,
-            passphrase,
+            normalizeSource: raw => raw,
+passphrase,
             backupConfirmed: true,
             legacyTabsClosed: true
           });
