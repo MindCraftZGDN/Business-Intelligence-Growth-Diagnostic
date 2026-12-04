@@ -816,20 +816,20 @@ if (!browserType) {
             db: dbA,
             cryptoApi,
             idbApi,
-            channelName,
-            onLocked: event => {
-              if (event.reason === "remote-lock") {
-                remoteLockReason = event.reason;
-                hadUnsavedAtRemoteLock = event.hadUnsavedChanges;
-              }
-            }
+            channelName
           });
           sessionB = sessionApi.createSession({
             db: dbB,
             cryptoApi,
             idbApi,
             channelName,
-            onConflict: () => { conflictCount += 1; }
+            onConflict: () => { conflictCount += 1; },
+            onLocked: event => {
+              if (event.reason === "remote-lock") {
+                remoteLockReason = event.reason;
+                hadUnsavedAtRemoteLock = event.hadUnsavedChanges;
+              }
+            }
           });
 
           const lockedByDefault = sessionA.getStatus().locked && sessionB.getStatus().locked;
