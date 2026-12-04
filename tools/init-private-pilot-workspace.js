@@ -3,6 +3,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const TEMPLATE_FILES = Object.freeze([
   Object.freeze(["pilots/REAL-PILOT-GATES.md", "admin/REAL-PILOT-GATES.md"]),
@@ -39,8 +40,32 @@ const WORKSPACE_README = `# Приватная рабочая папка BI&GO
 3. Структура каталогов — организационное удобство, а не полноценная система разграничения доступа. Не предоставляйте оценщикам общий доступ к обеим папкам \`submissions/assessor-a\` и \`submissions/assessor-b\`. Передавайте каждому оценщику только его собственную форму через согласованный защищённый канал или отдельное защищённое пространство.
 4. Перед копированием источников завершите согласование scope, цели, периода, категорий данных, разрешений на обработку, доступа, срока хранения и удаления. Смотрите \`admin/real-pilot-intake.md\`, \`admin/consent-and-data-handling-record.md\` и \`admin/REAL-PILOT-GATES.md\`.
 5. По возможности используйте агрегированные или обезличенные выдержки, а не исходные документы. Не помещайте идентификаторы, ключи деанонимизации, персональные или иные чувствительные данные в публичный GitHub.
-6. На POSIX системах каталоги создаются с правами \`0700\`, файлы — \`0600\`. На Windows применяются унаследованные ACL; проверьте и ограничьте права NTFS до передачи материалов.
-7. \`.gitignore\` — дополнительная защита от случайного добавления, а не шифрование и не контроль доступа. Рабочую папку следует хранить на зашифрованном диске/в одобренном хранилище.
+6. На POSIX системах каталоги создаются с правами \`0700\`, файлы — \`0600\`. На Windows генератор автоматически применяет защищённый NTFS DACL: FullControl только для текущего пользователя, SYSTEM и локальной группы Administrators. Владелец существующих объектов устанавливается на текущего пользователя.
+7. Windows-ACL не разделяют A/B внутри одной учётной записи: оба набора файлов доступны текущему пользователю. Для независимых оценщиков используйте отдельные защищённые учётные записи/хранилища и передавайте каждому только его форму. Администраторы и SYSTEM сохраняют доступ.
+8. \`.gitignore\` — дополнительная защита от случайного добавления, а не шифрование и не контроль доступа. ACL также не шифруют содержимое, не защищают от компрометации текущей учётной записи, вредоносного ПО под ней или локального администратора. Храните workspace на зашифрованном диске/в одобренном хранилище.
+
+## Проверка и повторное применение NTFS ACL в Windows
+
+Генератор применяет ограниченный ACL автоматически при создании workspace. Перед добавлением данных и после переноса папки выполните аудит из PowerShell. Укажите путь к клону BI&GO в BIGO_REPO:
+
+```powershell
+$env:BIGO_REPO = "C:\\path\\to\\Business-Intelligence-Growth-Diagnostic"
+$aclTool = Join-Path $env:BIGO_REPO "tools\\harden-private-pilot-workspace.ps1"
+
+# Только аудит; ничего не изменяет
+& $aclTool -WorkspacePath (Get-Location).Path
+if ($LASTEXITCODE -ne 0) { throw "Проверка NTFS ACL не пройдена." }
+
+# Повторно применить ограниченный ACL (изменяет разрешения)
+& $aclTool -WorkspacePath (Get-Location).Path -Apply
+if ($LASTEXITCODE -ne 0) { throw "Не удалось применить NTFS ACL." }
+
+# Повторный аудит после применения
+& $aclTool -WorkspacePath (Get-Location).Path
+if ($LASTEXITCODE -ne 0) { throw "Повторная проверка NTFS ACL не пройдена." }
+```
+
+Инструмент принимает только существующий workspace на локальном томе NTFS, отказывается менять клон публичного репозитория и прекращает работу при обнаружении symlink/junction/reparse point в пути или внутри workspace. При ошибке во время применения часть ACL может быть уже изменена: закройте workspace, устраните причину и повторите -Apply. Не запускайте обработку клиентских данных до успешного аудита.
 
 ## Структура
 
@@ -185,6 +210,36 @@ function readTemplates(repoRoot) {
   });
 }
 
+function hardenWindowsWorkspace(workspaceRoot, repoRoot) {
+  const aclScript = path.join(repoRoot, "tools", "harden-private-pilot-workspace.ps1");
+  if (!fs.existsSync(aclScript)) {
+    throw new Error("Не найден скрипт ограничения NTFS ACL: " + aclScript);
+  }
+
+  const result = spawnSync("powershell.exe", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    aclScript,
+    "-WorkspacePath",
+    workspaceRoot,
+    "-Apply"
+  ], {
+    encoding: "utf8",
+    windowsHide: true
+  });
+
+  if (result.error) {
+    throw new Error("Не удалось запустить Windows ACL hardening: " + result.error.message);
+  }
+  if (result.status !== 0) {
+    const details = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
+    throw new Error("Не удалось применить защищённый NTFS ACL." + (details ? "\n" + details : ""));
+  }
+}
+
 function writePrivateFile(filePath, bytes) {
   const descriptor = fs.openSync(filePath, "wx", 0o600);
   try {
@@ -228,6 +283,10 @@ function createWorkspace(destination, options = {}) {
       createdFiles.push(template.target);
     }
 
+    if (process.platform === "win32") {
+      hardenWindowsWorkspace(workspaceRoot, realRepoRoot);
+    }
+
     return {
       workspacePath: workspaceRoot,
       directories: DIRECTORY_PATHS.slice(),
@@ -253,7 +312,9 @@ function main(argv = process.argv.slice(2)) {
     const result = createWorkspace(argv[0]);
     console.log("Приватная рабочая папка создана: " + result.workspacePath);
     console.log("Создано файлов: " + result.files.length);
-    console.log("Права POSIX: каталоги 0700, файлы 0600 (на Windows проверьте ACL).");
+    console.log(process.platform === "win32"
+      ? "NTFS ACL применены и проверены: текущий пользователь, SYSTEM, Administrators."
+      : "Права POSIX: каталоги 0700, файлы 0600.");
     console.log("Git ignore включён по умолчанию. Проверьте README.md перед передачей материалов.");
     return 0;
   } catch (error) {
@@ -273,5 +334,6 @@ module.exports = {
   resolveNewWorkspace,
   readTemplates,
   createWorkspace,
+  hardenWindowsWorkspace,
   main
 };
