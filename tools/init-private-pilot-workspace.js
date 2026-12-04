@@ -48,7 +48,7 @@ const WORKSPACE_README = `# Приватная рабочая папка BI&GO
 
 Генератор применяет ограниченный ACL автоматически при создании workspace. Перед добавлением данных и после переноса папки выполните аудит из PowerShell. Укажите путь к клону BI&GO в BIGO_REPO:
 
-```powershell
+\`\`\`powershell
 $env:BIGO_REPO = "C:\\path\\to\\Business-Intelligence-Growth-Diagnostic"
 $aclTool = Join-Path $env:BIGO_REPO "tools\\harden-private-pilot-workspace.ps1"
 
@@ -63,7 +63,7 @@ if ($LASTEXITCODE -ne 0) { throw "Не удалось применить NTFS AC
 # Повторный аудит после применения
 & $aclTool -WorkspacePath (Get-Location).Path
 if ($LASTEXITCODE -ne 0) { throw "Повторная проверка NTFS ACL не пройдена." }
-```
+\`\`\`
 
 Инструмент принимает только существующий workspace на локальном томе NTFS, отказывается менять клон публичного репозитория и прекращает работу при обнаружении symlink/junction/reparse point в пути или внутри workspace. При ошибке во время применения часть ACL может быть уже изменена: закройте workspace, устраните причину и повторите -Apply. Не запускайте обработку клиентских данных до успешного аудита.
 
