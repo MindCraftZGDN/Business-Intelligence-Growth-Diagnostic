@@ -46,8 +46,9 @@ function Get-AclFindings {
             $findings.Add("$objectLabel : DACL корневой папки всё ещё наследуется от родителя.")
         }
 
-        if ($acl.Owner -ne $CurrentSid.Value) {
-            $findings.Add("$objectLabel : владелец ACL не является текущим пользователем ($($acl.Owner)).")
+        $ownerSid = $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+        if ($ownerSid -ne $CurrentSid.Value) {
+            $findings.Add("$objectLabel : владелец ACL не является текущим пользователем ($ownerSid).")
         }
 
         $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
