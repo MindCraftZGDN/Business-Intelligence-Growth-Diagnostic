@@ -158,6 +158,96 @@ test("rejects a lock warning that is not earlier than both timeout deadlines", (
   }), /Lock warning должен наступать раньше/);
 });
 
+test("emits deterministic idle and absolute lock warnings before blocking", async () => {
+  async function runClockScenario({ idleTimeoutMs, absoluteTimeoutMs, warningReason }) {
+    let currentTime = 0;
+    let nextTimerId = 0;
+    const timers = new Map();
+    const warnings = [];
+    let lockedReason = null;
+    let active = null;
+
+    const fakeSetTimeout = (callback, delay) => {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, at: currentTime + delay });
+      return id;
+    };
+    const fakeClearTimeout = id => timers.delete(id);
+    const advance = milliseconds => {
+      const target = currentTime + milliseconds;
+      while (true) {
+        const due = Array.from(timers.entries())
+          .filter(([, timer]) => timer.at <= target)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        const [id, timer] = due;
+        timers.delete(id);
+        currentTime = timer.at;
+        timer.callback();
+      }
+      currentTime = target;
+    };
+
+    const context = { vaultId: "clock-test-vault" };
+    const cryptoApi = {
+      createVaultContext: async () => context,
+      seal: async (plaintext, vaultContext, revision) => ({
+        vaultId: vaultContext.vaultId,
+        revision,
+        ciphertext: "not-persisted-by-test"
+      }),
+      open: async () => ({})
+    };
+    const idbApi = {
+      readActive: async () => active,
+      readMigrationState: async () => null,
+      readStagingRecord: async () => null,
+      compareAndSwap: async (db, expected, envelope) => {
+        active = envelope;
+        return { vaultId: envelope.vaultId, revision: envelope.revision };
+      }
+    };
+    const session = Session.createSession({
+      db: fakeDb(),
+      cryptoApi,
+      idbApi,
+      idleTimeoutMs,
+      absoluteTimeoutMs,
+      lockWarningMs: 100,
+      now: () => currentTime,
+      setTimeout: fakeSetTimeout,
+      clearTimeout: fakeClearTimeout,
+      BroadcastChannelCtor: null,
+      document: null,
+      onLockWarning: event => warnings.push(event.reason),
+      onLocked: event => { lockedReason = event.reason; }
+    });
+
+    await session.createVault("Deterministic Session Clock Phrase 2026!", makeState());
+    advance(899);
+    assert.deepEqual(warnings, []);
+    assert.equal(session.isUnlocked(), true);
+    advance(1);
+    assert.deepEqual(warnings, [warningReason]);
+    assert.equal(session.isUnlocked(), true, "Предупреждение не должно само блокировать сессию.");
+    advance(100);
+    assert.equal(session.getStatus().locked, true);
+    assert.equal(lockedReason, warningReason);
+    session.close();
+  }
+
+  await runClockScenario({
+    idleTimeoutMs: 1000,
+    absoluteTimeoutMs: 5000,
+    warningReason: "idle-timeout"
+  });
+  await runClockScenario({
+    idleTimeoutMs: 5000,
+    absoluteTimeoutMs: 1000,
+    warningReason: "absolute-timeout"
+  });
+});
+
 test("uses database-scoped channel names unless an explicit name is provided", () => {
   let firstName = null;
   const channel = { postMessage() {}, close() {} };
