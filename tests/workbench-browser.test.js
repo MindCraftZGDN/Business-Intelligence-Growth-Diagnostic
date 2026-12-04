@@ -32,7 +32,8 @@ if (!browserType) {
         "/bi-go-workbench.html": ["bi-go-workbench.html", "text/html; charset=utf-8"],
         "/bigo-core.js": ["bigo-core.js", "text/javascript; charset=utf-8"],
         "/bigo-vault-crypto.js": ["bigo-vault-crypto.js", "text/javascript; charset=utf-8"],
-        "/bigo-vault-idb.js": ["bigo-vault-idb.js", "text/javascript; charset=utf-8"]
+        "/bigo-vault-idb.js": ["bigo-vault-idb.js", "text/javascript; charset=utf-8"],
+        "/bigo-vault-migration.js": ["bigo-vault-migration.js", "text/javascript; charset=utf-8"]
       };
       const entry = files[pathname];
       if (!entry) {
@@ -314,6 +315,264 @@ if (!browserType) {
       assert.equal(result.finalActiveVaultId, result.expectedStagedVaultId);
       assert.equal(result.finalActiveRevision, 1);
       assert.equal(result.postCleanupWriteRevision, 2);
+    });
+  });
+
+  test("Миграция v4→v5 требует opt-in, проверяет snapshot и восстанавливается после частичного cleanup", async () => {
+    await withPage(async page => {
+      assert.equal(await page.evaluate(() => window.isSecureContext), true);
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-crypto.js" });
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-idb.js" });
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-migration.js" });
+
+      const result = await page.evaluate(async () => {
+        const cryptoApi = window.BigoVaultCrypto;
+        const idbApi = window.BigoVaultIDB;
+        const migrationApi = window.BigoVaultMigration;
+        const keys = migrationApi.STORAGE_KEYS;
+
+        class MemoryStorage {
+          constructor(values) {
+            this.map = new Map(Object.entries(values || {}));
+            this.failKey = null;
+            this.failOnce = false;
+          }
+          get length() { return this.map.size; }
+          key(index) { return Array.from(this.map.keys())[index] ?? null; }
+          getItem(key) { return this.map.has(key) ? this.map.get(key) : null; }
+          setItem(key, value) { this.map.set(String(key), String(value)); }
+          removeItem(key) {
+            if (this.failOnce && key === this.failKey) {
+              this.failOnce = false;
+              throw new DOMException("Simulated storage failure", "QuotaExceededError");
+            }
+            this.map.delete(key);
+          }
+        }
+
+        function makeState(note) {
+          return {
+            schemaVersion: 4,
+            diagnostic: Array.from({ length: 9 }, (_, index) => ({
+              area_id: "D0" + (index + 1),
+              score: "3",
+              source: "E01",
+              note
+            })),
+            finance: { leads: 17, conversionPct: 12, averageOrderValue: 90 },
+            financeProvided: { leads: true, conversionPct: true, averageOrderValue: true },
+            priorities: [],
+            initiatives: [],
+            decisions: []
+          };
+        }
+
+        function newDatabaseName(label) {
+          const bytes = new Uint8Array(12);
+          crypto.getRandomValues(bytes);
+          return "bigo-v5-migration-" + label + "-" +
+            Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+        }
+
+        async function openFreshDb(label) {
+          return idbApi.openDatabase(newDatabaseName(label));
+        }
+
+        const passphrase = "V4 to V5 Migration Strong Phrase 2026!";
+        const stateA = makeState("successful migration");
+        const rawA = JSON.stringify(stateA);
+        const storageA = new MemoryStorage({
+          [keys[0]]: rawA,
+          [keys[1]]: JSON.stringify({ schemaVersion: 3, legacy: true })
+        });
+        const dbA = await openFreshDb("success");
+        let happy;
+        try {
+          happy = await migrationApi.migrateV4ToV5({
+            db: dbA,
+            storage: storageA,
+            state: stateA,
+            sourceKey: keys[0],
+            sourceRaw: rawA,
+            passphrase,
+            backupConfirmed: true,
+            legacyTabsClosed: true
+          });
+          const active = await idbApi.readActive(dbA);
+          const opened = await cryptoApi.open(active, passphrase);
+          const migratedState = JSON.parse(opened.plaintext);
+          happy = {
+            ...happy,
+            activeRevision: active.revision,
+            schemaVersion: migratedState.schemaVersion,
+            preservedNote: migratedState.diagnostic[0].note,
+            currentKey: storageA.getItem(keys[0]),
+            legacyKey: storageA.getItem(keys[1]),
+            migrationMarker: await idbApi.readMigrationState(dbA)
+          };
+        } finally {
+          dbA.close();
+          await idbApi.deleteDatabase(dbA.name);
+        }
+
+        const stateB = makeState("resume after partial cleanup");
+        const rawB = JSON.stringify(stateB);
+        const storageB = new MemoryStorage({
+          [keys[0]]: rawB,
+          [keys[1]]: JSON.stringify({ schemaVersion: 3, legacy: "snapshot-b" })
+        });
+        storageB.failKey = keys[1];
+        storageB.failOnce = true;
+        const dbB = await openFreshDb("resume");
+        let partial;
+        let wrongPasswordRejected = false;
+        let resumed;
+        try {
+          try {
+            await migrationApi.migrateV4ToV5({
+              db: dbB,
+              storage: storageB,
+              state: stateB,
+              sourceKey: keys[0],
+              sourceRaw: rawB,
+              passphrase,
+              backupConfirmed: true,
+              legacyTabsClosed: true
+            });
+          } catch (error) {
+            partial = {
+              name: error.name,
+              cleanupPending: error.cleanupPending === true,
+              currentKeyAfterFailure: storageB.getItem(keys[0]),
+              legacyKeyAfterFailure: storageB.getItem(keys[1]),
+              normalReadBlocked: false,
+              marker: await idbApi.readMigrationState(dbB)
+            };
+            try {
+              await idbApi.readActive(dbB);
+            } catch (readError) {
+              partial.normalReadBlocked = readError.name === "VaultStorageError";
+            }
+          }
+
+          try {
+            await migrationApi.resumeCleanup({
+              db: dbB,
+              storage: storageB,
+              passphrase: "Wrong Migration Password Phrase 2026!"
+            });
+          } catch (error) {
+            wrongPasswordRejected = /Не удалось открыть vault/.test(error.message);
+          }
+
+          resumed = await migrationApi.resumeCleanup({ db: dbB, storage: storageB, passphrase });
+          resumed = {
+            ...resumed,
+            currentKey: storageB.getItem(keys[0]),
+            legacyKey: storageB.getItem(keys[1]),
+            marker: await idbApi.readMigrationState(dbB)
+          };
+        } finally {
+          dbB.close();
+          await idbApi.deleteDatabase(dbB.name);
+        }
+
+        const stateC = makeState("changed by a stale legacy tab");
+        const rawC = JSON.stringify(stateC);
+        const oldV3 = JSON.stringify({ schemaVersion: 3, note: "expected legacy value" });
+        const changedV3 = JSON.stringify({ schemaVersion: 3, note: "newer write by old tab" });
+        const storageC = new MemoryStorage({ [keys[0]]: rawC, [keys[1]]: oldV3 });
+        storageC.failKey = keys[1];
+        storageC.failOnce = true;
+        const dbC = await openFreshDb("conflict");
+        let changedWrite;
+        try {
+          try {
+            await migrationApi.migrateV4ToV5({
+              db: dbC,
+              storage: storageC,
+              state: stateC,
+              sourceKey: keys[0],
+              sourceRaw: rawC,
+              passphrase,
+              backupConfirmed: true,
+              legacyTabsClosed: true
+            });
+          } catch (error) {
+            // Partial cleanup is expected: the first key was removed, the second failed.
+          }
+          storageC.setItem(keys[1], changedV3);
+          let staleWriteRejected = false;
+          try {
+            await migrationApi.resumeCleanup({ db: dbC, storage: storageC, passphrase });
+          } catch (error) {
+            staleWriteRejected = error.name === "MigrationConflictError";
+          }
+          changedWrite = {
+            staleWriteRejected,
+            changedValuePreserved: storageC.getItem(keys[1]) === changedV3,
+            markerStillPending: (await idbApi.readMigrationState(dbC))?.stage === "cleanupPending"
+          };
+          storageC.setItem(keys[1], oldV3);
+          const finalResume = await migrationApi.resumeCleanup({ db: dbC, storage: storageC, passphrase });
+          changedWrite.finalResumeComplete = finalResume.cleanupPending === false;
+          changedWrite.legacyRemoved = storageC.getItem(keys[1]) === null;
+        } finally {
+          dbC.close();
+          await idbApi.deleteDatabase(dbC.name);
+        }
+
+        const recoveryStorage = new MemoryStorage({
+          [keys[0]]: rawA,
+          ["bigo_workbench_recovery_backup_" + keys[0]]: "plaintext-recovery"
+        });
+        let recoveryBlocked = false;
+        try {
+          await migrationApi.migrateV4ToV5({
+            db: null,
+            storage: recoveryStorage,
+            state: stateA,
+            sourceKey: keys[0],
+            sourceRaw: rawA,
+            passphrase,
+            backupConfirmed: true,
+            legacyTabsClosed: true
+          });
+        } catch (error) {
+          recoveryBlocked = error.name === "MigrationConflictError" &&
+            recoveryStorage.getItem("bigo_workbench_recovery_backup_" + keys[0]) === "plaintext-recovery";
+        }
+
+        return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked };
+      });
+
+      assert.equal(result.happy.revision, 1);
+      assert.equal(result.happy.activeRevision, 1);
+      assert.equal(result.happy.schemaVersion, 5);
+      assert.equal(result.happy.preservedNote, "successful migration");
+      assert.equal(result.happy.currentKey, null);
+      assert.equal(result.happy.legacyKey, null);
+      assert.equal(result.happy.migrationMarker, null);
+
+      assert.equal(result.partial.name, "MigrationCleanupPendingError");
+      assert.equal(result.partial.cleanupPending, true);
+      assert.equal(result.partial.currentKeyAfterFailure, null);
+      assert.notEqual(result.partial.legacyKeyAfterFailure, null);
+      assert.equal(result.partial.normalReadBlocked, true);
+      assert.equal(result.partial.marker.stage, "cleanupPending");
+      assert.equal(result.wrongPasswordRejected, true);
+      assert.equal(result.resumed.revision, 1);
+      assert.equal(result.resumed.cleanupPending, false);
+      assert.equal(result.resumed.currentKey, null);
+      assert.equal(result.resumed.legacyKey, null);
+      assert.equal(result.resumed.marker, null);
+
+      assert.equal(result.changedWrite.staleWriteRejected, true);
+      assert.equal(result.changedWrite.changedValuePreserved, true);
+      assert.equal(result.changedWrite.markerStillPending, true);
+      assert.equal(result.changedWrite.finalResumeComplete, true);
+      assert.equal(result.changedWrite.legacyRemoved, true);
+      assert.equal(result.recoveryBlocked, true);
     });
   });
 
