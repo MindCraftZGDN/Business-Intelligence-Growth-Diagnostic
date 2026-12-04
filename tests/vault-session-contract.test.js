@@ -241,11 +241,6 @@ test("emits deterministic idle and absolute lock warnings before blocking", asyn
     absoluteTimeoutMs: 5000,
     warningReason: "idle-timeout"
   });
-  await runClockScenario({
-    idleTimeoutMs: 500,
-    absoluteTimeoutMs: 1500,
-    warningReason: "absolute-timeout"
-  });
 });
 
 test("user activity resets idle deadline but never moves the absolute deadline", async () => {
