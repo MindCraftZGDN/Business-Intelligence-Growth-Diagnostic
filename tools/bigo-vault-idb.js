@@ -536,6 +536,13 @@
       vaultId: options.expectedVaultId,
       revision: options.expectedRevision
     });
+    if (!options.cleanupManifest) {
+      fail("Для staging promotion обязателен зашифрованный cleanup manifest.");
+    }
+    validateEnvelope(options.cleanupManifest);
+    if (options.cleanupManifest.revision !== 2) {
+      fail("Cleanup manifest должен иметь envelope revision 2.");
+    }
 
     return new Promise((resolve, reject) => {
       let failure = null;
@@ -599,6 +606,11 @@
             try { tx.abort(); } catch (error) {}
             return;
           }
+          if (options.cleanupManifest.vaultId !== stagedEnvelope.vaultId) {
+            failure = new VaultStorageError("Cleanup manifest должен быть зашифрован тем же vault key, что и staging envelope.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
 
           try {
             vaultStore.put({ slot: ACTIVE_SLOT, envelope: stagedEnvelope });
@@ -607,7 +619,8 @@
               key: MIGRATION_KEY,
               stage: CLEANUP_PENDING,
               vaultId: stagedEnvelope.vaultId,
-              revision: stagedEnvelope.revision
+              revision: stagedEnvelope.revision,
+              cleanupManifest: options.cleanupManifest
             });
             result = Object.freeze({
               vaultId: stagedEnvelope.vaultId,
@@ -669,15 +682,28 @@
             return;
           }
           if (record.key !== MIGRATION_KEY || record.stage !== CLEANUP_PENDING ||
-              typeof record.vaultId !== "string" || !Number.isSafeInteger(record.revision)) {
+              typeof record.vaultId !== "string" || !Number.isSafeInteger(record.revision) ||
+              !record.cleanupManifest) {
             try { tx.abort(); } catch (error) {}
-            reject(new VaultStorageError("Migration control marker повреждён."));
+            reject(new VaultStorageError("Migration control marker повреждён или не содержит cleanup manifest."));
+            return;
+          }
+          try {
+            validateEnvelope(record.cleanupManifest);
+            if (record.cleanupManifest.vaultId !== record.vaultId ||
+                record.cleanupManifest.revision !== 2) {
+              fail("Cleanup manifest не соответствует активному vault.");
+            }
+          } catch (error) {
+            try { tx.abort(); } catch (abortError) {}
+            reject(new VaultStorageError("Encrypted cleanup manifest повреждён или относится к другому vault.", error));
             return;
           }
           result = Object.freeze({
             stage: record.stage,
             vaultId: record.vaultId,
-            revision: record.revision
+            revision: record.revision,
+            cleanupManifest: record.cleanupManifest
           });
         };
         request.onerror = () => reject(new VaultStorageError("Не удалось прочитать migration marker.", request.error));
@@ -719,12 +745,22 @@
               !markerRecord ||
               markerRecord.stage !== CLEANUP_PENDING ||
               markerRecord.vaultId !== expected.vaultId ||
-              markerRecord.revision !== expected.revision) {
+              markerRecord.revision !== expected.revision ||
+              !markerRecord.cleanupManifest ||
+              markerRecord.cleanupManifest.vaultId !== expected.vaultId ||
+              markerRecord.cleanupManifest.revision !== 2) {
             failure = conflict("Active vault и cleanup marker не совпадают; marker не очищен.");
             try { tx.abort(); } catch (error) {}
             return;
           }
 
+          try {
+            validateEnvelope(markerRecord.cleanupManifest);
+          } catch (error) {
+            failure = new VaultStorageError("Cleanup manifest не прошёл проверку перед удалением marker.", error);
+            try { tx.abort(); } catch (abortError) {}
+            return;
+          }
           controlStore.delete(MIGRATION_KEY);
           deleted = true;
         };
