@@ -242,8 +242,8 @@ test("emits deterministic idle and absolute lock warnings before blocking", asyn
     warningReason: "idle-timeout"
   });
   await runClockScenario({
-    idleTimeoutMs: 5000,
-    absoluteTimeoutMs: 1000,
+    idleTimeoutMs: 500,
+    absoluteTimeoutMs: 1500,
     warningReason: "absolute-timeout"
   });
 });
