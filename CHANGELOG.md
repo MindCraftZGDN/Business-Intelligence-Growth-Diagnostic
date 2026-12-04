@@ -2,6 +2,10 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Подготовлена спецификация Workbench v5: IndexedDB ciphertext-only storage, PBKDF2-HMAC-SHA-256/AES-256-GCM с AAD, revision compare-and-swap, conflict protocol, migration staging/read-back/cleanup и session lock.
+- Зафиксировано, что IndexedDB — не шифрование, transaction complete не даёт универсальной гарантии физического flush, а client-side encryption не защищает от same-origin XSS/malware.
+- Спецификация является проектом, protected storage не реализовано; текущий v4 localStorage остаётся plaintext.
+
 - Добавлена adversarial code review модели угроз Workbench по фактической реализации: plaintext localStorage/recovery, остаточные legacy keys, конфликт двух вкладок, quota/write failure, session lock и CSP/XSS.
 - Зафиксированы positive controls существующего encrypted backup/import и отдельные Gate A/B/C до реализации v5 и использования реальных данных.
 - Review является внутренней ревизией кода, а не независимым аудитом или разрешением обрабатывать чувствительные данные.
