@@ -76,7 +76,8 @@
         typeof idbApi.readActiveForMigrationVerification !== "function" ||
         typeof idbApi.readMigrationState !== "function" ||
         typeof idbApi.clearMigrationState !== "function" ||
-        typeof idbApi.deleteStaging !== "function") {
+        typeof idbApi.deleteStaging !== "function" ||
+        typeof idbApi.discardStagingIfUnpromoted !== "function") {
       fail("Не загружен совместимый BigoVaultIDB.");
     }
     return { cryptoApi, idbApi };
@@ -619,7 +620,14 @@
       return Object.freeze({ discarded: false, reason: "no-staging-record" });
     }
 
-    await dependencies.idbApi.deleteStaging(options.db, record.token);
+    const discarded = await dependencies.idbApi.discardStagingIfUnpromoted(options.db, record.token);
+    if (!discarded) {
+      const afterEmpty = await dependencies.idbApi.readStagingRecord(options.db);
+      if (afterEmpty) {
+        throw new MigrationConflictError("Staging изменился одновременно с recovery; ни active vault, ни staging автоматически не перезаписаны.");
+      }
+      return Object.freeze({ discarded: false, reason: "staging-already-removed" });
+    }
     const remaining = await dependencies.idbApi.readStagingRecord(options.db);
     if (remaining) {
       throw new MigrationError("Staging запись осталась после удаления. Исходный v4 storage не затронут; требуется ручная проверка.");
