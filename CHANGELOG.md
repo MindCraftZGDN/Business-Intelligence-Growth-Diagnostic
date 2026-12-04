@@ -4,6 +4,8 @@
 
 - Усилена связь `sourceRaw` и мигрируемого `state`: coordinator требует точную функцию `normalizeSource` из Workbench, повторно нормализует raw JSON и сравнивает результат со state; только случайно сгенерированные ID для старых записей без ID маскируются при сравнении.
 - Добавлен `discardUnpromotedStaging()` для явного удаления осиротевшей staging-записи после сбоя до promotion; действие разрешено только при отсутствии active vault и cleanup marker, исходный v4 storage не изменяется.
+- Проверка orphan staging и promotion выполняется атомарно в одной IndexedDB read-write transaction: при гонке побеждает ровно одно действие, active vault не удаляется.
+- Добавлены регрессии для mismatched raw/state до staging, legacy записей без стабильного ID, некорректной schemaVersion и повторной очистки после конфликта старой вкладки.
 - Ошибки проверки пароля, localStorage и финального cleanup теперь явно несут `cleanupPending`/`resumeRequired`; marker сохраняется до повторной проверки active ciphertext.
 - Browser tests дополнены legacy records без сохранённых ID, recovery staging до promotion и проверкой отсутствия plaintext в encrypted cleanup manifest.
 
