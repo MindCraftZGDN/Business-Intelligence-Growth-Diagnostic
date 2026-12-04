@@ -284,7 +284,8 @@ Read-write transactions с пересекающимся scope сериализу
 - При конфликте или storage failure черновик остаётся только в памяти активной вкладки; автоматическое слияние запрещено.
 - `lock()` очищает ссылки controller на state, draft и CryptoKey context; это best-effort удаление ссылок, не гарантия zeroization RAM.
 - Idle timeout: 15 минут; absolute timeout: 8 часов; оба значения конфигурируемы.
-- Перед lock вызывается `onLockWarning` (по умолчанию за 60 секунд); activity продлевает idle, но не absolute timeout.
+- Перед lock вызывается `onLockWarning` отдельно для idle и absolute deadline (по умолчанию за 60 секунд); callback получает причину, время до lock и статус сессии. Activity продлевает idle, но не absolute timeout.
+- `onLocked` получает `hadUnsavedChanges`; UI должен показать пользователю, что черновик не был сохранён, и не должен автоматически восстанавливать plaintext после lock.
 - `BroadcastChannel` сообщает только `LOCK` и `REVISION_CHANGED` с несекретными идентификаторами и revision; default channel scope привязан к имени IndexedDB.
 - При недоступности BroadcastChannel revision дополнительно проверяется перед save и при visibility resume; CAS остаётся источником истины.
 - Async crypto/storage operation после lock не должны восстанавливать plaintext state в controller; запись до момента lock может завершиться на диске как ciphertext, но состояние не возвращается в память разблокированной сессии.
