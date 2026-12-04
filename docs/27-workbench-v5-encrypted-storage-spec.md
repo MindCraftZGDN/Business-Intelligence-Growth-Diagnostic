@@ -1,6 +1,6 @@
 # BI&GO Workbench v5 — спецификация защищённого локального хранилища
 
-**Статус:** проект реализации; не реализовано.  
+**Статус:** частично реализовано изолированными модулями; защищённый Workbench UI не подключён.  
 **Основа:** Workbench v0.2.0-alpha / схема v4.  
 **Исходный commit:** `2f09d6198da20a005ac93f559cd2c6a9fb8cbccf`.  
 **Связанные задачи:** Issue #9; review `docs/26-workbench-local-storage-threat-model-review.md`.
@@ -273,6 +273,24 @@ Read-write transactions с пересекающимся scope сериализу
 - Если BroadcastChannel недоступен, вкладки должны перепроверять revision/active vault при каждом save, при visibility resume и перед повторным показом данных после background.
 - Не считать BroadcastChannel механизмом аутентификации: это координация вкладок одного origin.
 
+## 6.4 Изолированный session controller (реализован; UI не подключён)
+
+Модуль `tools/bigo-vault-session.js` реализует локальный session lifecycle поверх crypto envelope и IndexedDB adapter:
+
+- Controller всегда начинает в состоянии locked; `getState()`/ `save()` до unlock отклоняются.
+- `createVault()` создаёт новый пустой v5 vault только если нет active record, migration marker и staging record.
+- `unlock()` читает active envelope, расшифровывает его и валидирует v5 schema до выдачи состояния.
+- `save()` шифрует snapshot и сохраняет через revision compare-and-swap; stale revision не перезаписывается.
+- При конфликте или storage failure черновик остаётся только в памяти активной вкладки; автоматическое слияние запрещено.
+- `lock()` очищает ссылки controller на state, draft и CryptoKey context; это best-effort удаление ссылок, не гарантия zeroization RAM.
+- Idle timeout: 15 минут; absolute timeout: 8 часов; оба значения конфигурируемы.
+- Перед lock вызывается `onLockWarning` (по умолчанию за 60 секунд); activity продлевает idle, но не absolute timeout.
+- `BroadcastChannel` сообщает только `LOCK` и `REVISION_CHANGED` с несекретными идентификаторами и revision; default channel scope привязан к имени IndexedDB.
+- При недоступности BroadcastChannel revision дополнительно проверяется перед save и при visibility resume; CAS остаётся источником истины.
+- Async crypto/storage operation после lock не должны восстанавливать plaintext state в controller; запись до момента lock может завершиться на диске как ciphertext, но состояние не возвращается в память разблокированной сессии.
+
+**Ограничение:** controller не подключён к текущему `bi-go-workbench.html`, не очищает DOM/form controls и не показывает lock/unlock UI. Интерфейс должен на `onLocked` очищать все пользовательские значения/DOM и предупреждать при `hadUnsavedChanges`; до этого protected mode не готов.
+
 ## 7. Backup и import
 
 - Существующий обычный JSON export сохраняется только как явно предупреждённый plaintext export; protected mode должен выделять его как рискованный отдельный путь.
@@ -331,7 +349,8 @@ CSP снижает риск, но не делает XSS невозможным. 
 - [ ] Ошибка cleanup/IndexedDB недоступность не включает protected badge.
 
 ### Session lock / import / XSS
-- [ ] Idle/absolute timeout, background resume, явная блокировка.
+- [x] Изолированный session controller: idle/absolute timeout, background resume, явная блокировка и предварительное предупреждение.
+- [ ] Подключить session controller к locked-by-default Workbench UI; скрывать/очищать DOM и формы до/после lock.
 - [ ] LOCK signal блокирует вторую вкладку; сообщения не содержат секретов.
 - [ ] Wrong password/tampering не меняет active vault.
 - [ ] Imported hostile text не исполняется ни в одном UI sink.
@@ -371,4 +390,4 @@ CSP снижает риск, но не делает XSS невозможным. 
 - дизайн encrypted draft/export при конфликте;
 - выбор политики хранения/eviction и UX при потере IndexedDB.
 
-**Статус защищённого хранилища после этой спецификации остаётся «не реализовано».** Никаких новых гарантий для текущего v4 alpha это документ не добавляет.
+**Статус защищённого хранилища:** crypto envelope, IndexedDB adapter, migration coordinator и session controller реализованы и тестируются изолированно. Protected Workbench UI, DOM/form clearing, CSP/XSS gate, независимый security review и recovery drill ещё не завершены. Текущий v4 alpha остаётся plaintext; эта частичная реализация не даёт ему новых гарантий.
