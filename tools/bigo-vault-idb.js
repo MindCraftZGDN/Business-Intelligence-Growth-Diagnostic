@@ -374,33 +374,60 @@
     return new Promise((resolve, reject) => {
       let failure = null;
       let tx;
-      try {
-        tx = db.transaction([VAULT_STORE], "readwrite");
-        const store = tx.objectStore(VAULT_STORE);
-        const request = store.get(STAGING_SLOT);
+      let stagingLoaded = false;
+      let markerLoaded = false;
+      let currentStaging = null;
+      let markerRecord = null;
+      let processed = false;
 
-        request.onsuccess = () => {
-          const current = request.result || null;
-          if (current && current.token !== token) {
+      try {
+        tx = db.transaction([VAULT_STORE, CONTROL_STORE], "readwrite");
+        const vaultStore = tx.objectStore(VAULT_STORE);
+        const stagingRequest = vaultStore.get(STAGING_SLOT);
+        const markerRequest = tx.objectStore(CONTROL_STORE).get(MIGRATION_KEY);
+
+        const writeIfAllowed = () => {
+          if (processed || !stagingLoaded || !markerLoaded) return;
+          processed = true;
+
+          if (markerRecord) {
+            failure = new VaultStorageError("Нельзя создавать staging запись, пока предыдущая миграция не завершила plaintext cleanup.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+          if (currentStaging && currentStaging.token !== token) {
             failure = conflict("В IndexedDB уже существует staging запись другого migration token.");
             try { tx.abort(); } catch (error) {}
             return;
           }
-          if (current && JSON.stringify(current.envelope) !== JSON.stringify(envelope)) {
+          if (currentStaging && JSON.stringify(currentStaging.envelope) !== JSON.stringify(envelope)) {
             failure = conflict("Нельзя заменить содержимое существующего staging token.");
             try { tx.abort(); } catch (error) {}
             return;
           }
           try {
-            store.put({ slot: STAGING_SLOT, token, envelope });
+            vaultStore.put({ slot: STAGING_SLOT, token, envelope });
           } catch (error) {
             failure = new VaultStorageError("Не удалось записать staging envelope.", error);
             try { tx.abort(); } catch (abortError) {}
           }
         };
 
-        request.onerror = () => {
-          failure = new VaultStorageError("Не удалось прочитать staging запись.", request.error);
+        stagingRequest.onsuccess = () => {
+          currentStaging = stagingRequest.result || null;
+          stagingLoaded = true;
+          writeIfAllowed();
+        };
+        markerRequest.onsuccess = () => {
+          markerRecord = markerRequest.result || null;
+          markerLoaded = true;
+          writeIfAllowed();
+        };
+        stagingRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось прочитать staging запись.", stagingRequest.error);
+        };
+        markerRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить migration marker перед staging write.", markerRequest.error);
         };
 
         tx.oncomplete = () => resolve(Object.freeze({
