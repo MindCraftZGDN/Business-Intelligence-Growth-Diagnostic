@@ -91,6 +91,23 @@ test("blocks migration without explicit backup and legacy-tab acknowledgements b
   );
 });
 
+test("requires the same v4 normalizer used by loadState before accessing the vault", async () => {
+  const raw = JSON.stringify(makeState(4));
+  const options = {
+    state: makeState(4),
+    sourceKey: Migration.STORAGE_KEYS[0],
+    sourceRaw: raw,
+    storage: makeStorage({ [Migration.STORAGE_KEYS[0]]: raw }),
+    passphrase: "Long Enough Migration Phrase 2026!",
+    backupConfirmed: true,
+    legacyTabsClosed: true
+  };
+  await assert.rejects(
+    () => Migration.migrateV4ToV5(options),
+    /normalizeSource/
+  );
+});
+
 test("cleanup manifest accepts only ordered exact legacy keys and string/null values", () => {
   const entries = Migration.STORAGE_KEYS.map(key => ({ key, value: null }));
   const valid = {
