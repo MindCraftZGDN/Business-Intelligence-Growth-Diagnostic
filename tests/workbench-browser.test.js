@@ -33,7 +33,8 @@ if (!browserType) {
         "/bigo-core.js": ["bigo-core.js", "text/javascript; charset=utf-8"],
         "/bigo-vault-crypto.js": ["bigo-vault-crypto.js", "text/javascript; charset=utf-8"],
         "/bigo-vault-idb.js": ["bigo-vault-idb.js", "text/javascript; charset=utf-8"],
-        "/bigo-vault-migration.js": ["bigo-vault-migration.js", "text/javascript; charset=utf-8"]
+        "/bigo-vault-migration.js": ["bigo-vault-migration.js", "text/javascript; charset=utf-8"],
+        "/bigo-vault-session.js": ["bigo-vault-session.js", "text/javascript; charset=utf-8"]
       };
       const entry = files[pathname];
       if (!entry) {
@@ -737,6 +738,211 @@ if (!browserType) {
         assert.equal(result.raceOutcome.markerPresent, false);
         assert.equal(result.raceOutcome.activeVaultId, null);
       }
+    });
+  });
+
+  test("Vault session controller выполняет unlock/save/conflict/remote lock и idle/absolute timeout", async () => {
+    await withPage(async page => {
+      assert.equal(await page.evaluate(() => window.isSecureContext), true);
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-crypto.js" });
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-idb.js" });
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-session.js" });
+
+      const result = await page.evaluate(async () => {
+        const cryptoApi = window.BigoVaultCrypto;
+        const idbApi = window.BigoVaultIDB;
+        const sessionApi = window.BigoVaultSession;
+
+        function makeState() {
+          return {
+            schemaVersion: 5,
+            diagnostic: Array.from({ length: 9 }, (_, index) => ({
+              area_id: "D0" + (index + 1),
+              score: "3",
+              source: "E01",
+              note: "session test"
+            })),
+            finance: { leads: 10, conversionPct: 5, averageOrderValue: 100 },
+            financeProvided: { leads: true, conversionPct: true, averageOrderValue: true },
+            priorities: [],
+            initiatives: [],
+            decisions: []
+          };
+        }
+
+        function randomName(prefix) {
+          const bytes = new Uint8Array(10);
+          crypto.getRandomValues(bytes);
+          return prefix + "-" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+        }
+
+        async function openDb(name) {
+          return idbApi.openDatabase(name);
+        }
+
+        const dbName = randomName("bigo-session-controller");
+        const channelName = randomName("bigo-session-channel");
+        const dbA = await openDb(dbName);
+        const dbB = await idbApi.openDatabase(dbName);
+        const messages = [];
+        const observer = new BroadcastChannel(channelName);
+        observer.onmessage = event => messages.push(event.data);
+        let remoteLockReason = null;
+        let conflictCount = 0;
+        let sessionA = null;
+        let sessionB = null;
+
+        try {
+          sessionA = sessionApi.createSession({
+            db: dbA,
+            cryptoApi,
+            idbApi,
+            channelName,
+            onLocked: event => { if (event.reason === "remote-lock") remoteLockReason = event.reason; }
+          });
+          sessionB = sessionApi.createSession({
+            db: dbB,
+            cryptoApi,
+            idbApi,
+            channelName,
+            onConflict: () => { conflictCount += 1; }
+          });
+
+          const lockedByDefault = sessionA.getStatus().locked && sessionB.getStatus().locked;
+          const passphrase = "Session Controller Shared Vault Phrase 2026!";
+          const created = await sessionA.createVault(passphrase, makeState());
+          const unlockedB = await sessionB.unlock(passphrase);
+          const stateA = sessionA.getState();
+          stateA.finance.leads = 42;
+          const savedA = await sessionA.save(stateA);
+          await new Promise(resolve => setTimeout(resolve, 80));
+
+          const staleB = sessionB.getStatus().stale;
+          const stateB = sessionB.getState();
+          stateB.finance.leads = 99;
+          let conflictRejected = false;
+          try {
+            await sessionB.save(stateB);
+          } catch (error) {
+            conflictRejected = error.name === "VaultSessionConflictError";
+          }
+          const draftPreserved = sessionB.getDraft()?.finance.leads === 99;
+          const savedValue = sessionA.getState().finance.leads;
+          const revisionAfterSave = sessionA.getStatus().revision;
+
+          sessionA.lock("manual");
+          await new Promise(resolve => setTimeout(resolve, 80));
+          const remoteLocked = sessionB.getStatus().locked;
+          const remoteDraftCleared = !sessionB.isUnlocked();
+          const lockCallbackObserved = remoteLockReason === "remote-lock";
+
+          const allowedMessageShapes = messages.every(message => {
+            const keys = Object.keys(message).sort().join(",");
+            if (message.type === "LOCK") return keys === "reason,type,vaultId";
+            if (message.type === "REVISION_CHANGED") return keys === "revision,type,vaultId";
+            return false;
+          });
+          const noBusinessPayloadBroadcast = messages.every(message =>
+            !Object.prototype.hasOwnProperty.call(message, "state") &&
+            !Object.prototype.hasOwnProperty.call(message, "passphrase") &&
+            !Object.prototype.hasOwnProperty.call(message, "key") &&
+            !Object.prototype.hasOwnProperty.call(message, "plaintext")
+          );
+
+          sessionA.close();
+          sessionB.close();
+          observer.close();
+          dbA.close();
+          dbB.close();
+          await idbApi.deleteDatabase(dbName);
+
+          const idleDb = await openDb(randomName("bigo-session-idle"));
+          let idleReason = null;
+          const idleSession = sessionApi.createSession({
+            db: idleDb,
+            cryptoApi,
+            idbApi,
+            idleTimeoutMs: 120,
+            absoluteTimeoutMs: 1000,
+            createBroadcastChannel: () => null,
+            document: null,
+            onLocked: event => { idleReason = event.reason; }
+          });
+          await idleSession.createVault("Idle Timeout Controller Phrase 2026!", makeState());
+          await new Promise(resolve => setTimeout(resolve, 180));
+          const idleLocked = idleSession.getStatus().locked;
+          idleSession.close();
+          idleDb.close();
+          await idbApi.deleteDatabase(idleDb.name);
+
+          const absoluteDb = await openDb(randomName("bigo-session-absolute"));
+          let absoluteReason = null;
+          const absoluteSession = sessionApi.createSession({
+            db: absoluteDb,
+            cryptoApi,
+            idbApi,
+            idleTimeoutMs: 1000,
+            absoluteTimeoutMs: 150,
+            createBroadcastChannel: () => null,
+            document: null,
+            onLocked: event => { absoluteReason = event.reason; }
+          });
+          await absoluteSession.createVault("Absolute Timeout Controller Phrase 2026!", makeState());
+          await new Promise(resolve => setTimeout(resolve, 220));
+          const absoluteLocked = absoluteSession.getStatus().locked;
+          absoluteSession.close();
+          absoluteDb.close();
+          await idbApi.deleteDatabase(absoluteDb.name);
+
+          return {
+            lockedByDefault,
+            createdUnlocked: !created.locked,
+            unlockedBOkay: !unlockedB.locked,
+            staleB,
+            conflictRejected,
+            conflictCount,
+            draftPreserved,
+            savedValue,
+            revisionAfterSave,
+            remoteLocked,
+            remoteDraftCleared,
+            lockCallbackObserved,
+            allowedMessageShapes,
+            noBusinessPayloadBroadcast,
+            idleLocked,
+            idleReason,
+            absoluteLocked,
+            absoluteReason
+          };
+        } catch (error) {
+          if (sessionA) sessionA.close();
+          if (sessionB) sessionB.close();
+          observer.close();
+          dbA.close();
+          dbB.close();
+          await idbApi.deleteDatabase(dbName).catch(() => {});
+          throw error;
+        }
+      });
+
+      assert.equal(result.lockedByDefault, true);
+      assert.equal(result.createdUnlocked, true);
+      assert.equal(result.unlockedBOkay, true);
+      assert.equal(result.staleB, true);
+      assert.equal(result.conflictRejected, true);
+      assert.equal(result.conflictCount, 1);
+      assert.equal(result.draftPreserved, true);
+      assert.equal(result.savedValue, 42);
+      assert.equal(result.revisionAfterSave, 2);
+      assert.equal(result.remoteLocked, true);
+      assert.equal(result.remoteDraftCleared, true);
+      assert.equal(result.lockCallbackObserved, true);
+      assert.equal(result.allowedMessageShapes, true);
+      assert.equal(result.noBusinessPayloadBroadcast, true);
+      assert.equal(result.idleLocked, true);
+      assert.equal(result.idleReason, "idle-timeout");
+      assert.equal(result.absoluteLocked, true);
+      assert.equal(result.absoluteReason, "absolute-timeout");
     });
   });
 
