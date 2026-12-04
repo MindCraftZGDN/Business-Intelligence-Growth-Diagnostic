@@ -119,10 +119,11 @@
       DEFAULT_LOCK_WARNING_MS,
       Math.floor(Math.min(idleTimeoutMs, absoluteTimeoutMs) / 4)
     );
-    const lockWarningMs = validateTimeout(
-      options.lockWarningMs === undefined ? defaultWarningMs : options.lockWarningMs,
-      "Lock warning"
-    );
+    const lockWarningMs = options.lockWarningMs === undefined ? defaultWarningMs : options.lockWarningMs;
+    if (!Number.isSafeInteger(lockWarningMs) || lockWarningMs < 1 ||
+        lockWarningMs > 31 * 24 * 60 * 60 * 1000) {
+      fail("Lock warning должен быть положительным целым числом не более 31 дня.");
+    }
     if (lockWarningMs >= idleTimeoutMs || lockWarningMs >= absoluteTimeoutMs) {
       fail("Lock warning должен наступать раньше idle и absolute timeout.");
     }
