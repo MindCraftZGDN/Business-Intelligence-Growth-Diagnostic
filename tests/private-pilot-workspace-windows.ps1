@@ -4,7 +4,10 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
 $parent = Join-Path $tempRoot ("bigo-private-workspace-windows-" + [guid]::NewGuid().ToString("N"))
 $workspace = Join-Path $parent "pilot"
+$aclTool = Join-Path $repoRoot "tools/harden-private-pilot-workspace.ps1"
+$parentAclBefore = $null
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
+$parentAclBefore = (Get-Acl -LiteralPath $parent).Sddl
 
 try {
     & node (Join-Path $repoRoot "tools/init-private-pilot-workspace.js") $workspace
@@ -19,15 +22,15 @@ try {
         $readme -split "\r?\n" |
             Where-Object { $_.StartsWith($fence, [System.StringComparison]::Ordinal) }
     )
-    if ($fenceLines.Count -ne 12) {
-        throw "Ожидалось 12 строк Markdown fences, получено $($fenceLines.Count)."
+    if ($fenceLines.Count -ne 14) {
+        throw "Ожидалось 14 строк Markdown fences, получено $($fenceLines.Count)."
     }
 
     $powershellPattern = "(?ms)^" + [regex]::Escape($fence) + "powershell\r?\n(.*?)^" +
         [regex]::Escape($fence) + "\s*$"
     $powershellBlocks = [regex]::Matches($readme, $powershellPattern)
-    if ($powershellBlocks.Count -ne 3) {
-        throw "Ожидалось три PowerShell-блока, получено $($powershellBlocks.Count)."
+    if ($powershellBlocks.Count -ne 4) {
+        throw "Ожидалось четыре PowerShell-блока, получено $($powershellBlocks.Count)."
     }
 
     foreach ($block in $powershellBlocks) {
@@ -50,13 +53,78 @@ try {
         "diagnostic",
         "prioritization",
         "pilot-evidence-manifest.js",
-        "run-frozen-assessment-comparison.js"
+        "run-frozen-assessment-comparison.js",
+        "harden-private-pilot-workspace.ps1",
+        "NTFS DACL",
+        "SYSTEM"
     )) {
         if (-not $readme.Contains($required)) {
             throw "В README отсутствует обязательный элемент: $required"
         }
     }
 
+
+    $aclTokens = $null
+    $aclParseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($aclTool, [ref]$aclTokens, [ref]$aclParseErrors)
+    if (@($aclParseErrors).Count -gt 0) {
+        $messages = ($aclParseErrors | ForEach-Object { $_.Message }) -join "; "
+        throw "Ошибка синтаксиса в NTFS ACL tool: $messages"
+    }
+
+    # The generator must harden the workspace automatically and leave the parent ACL untouched.
+    $auditResult = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
+    if ($LASTEXITCODE -ne 0) {
+        throw "Автоматически применённый NTFS ACL не прошёл read-only аудит."
+    }
+
+    # The audit must detect a broad Everyone ACE without changing permissions itself.
+    $workspaceAcl = Get-Acl -LiteralPath $workspace
+    $everyoneSid = [System.Security.Principal.SecurityIdentifier]::new("S-1-1-0")
+    $broadRule = [System.Security.AccessControl.FileSystemAccessRule]::new(
+        $everyoneSid,
+        [System.Security.AccessControl.FileSystemRights]::ReadAndExecute,
+        [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit,
+        [System.Security.AccessControl.PropagationFlags]::None,
+        [System.Security.AccessControl.AccessControlType]::Allow
+    )
+    [void]$workspaceAcl.AddAccessRule($broadRule)
+    Set-Acl -LiteralPath $workspace -AclObject $workspaceAcl
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
+    if ($LASTEXITCODE -eq 0) {
+        throw "NTFS ACL audit пропустил тестовую Everyone ACE."
+    }
+
+    # Re-apply the allow-list and verify that it removes the injected broad ACE.
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace -Apply
+    if ($LASTEXITCODE -ne 0) {
+        throw "Не удалось повторно применить NTFS ACL."
+    }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
+    if ($LASTEXITCODE -ne 0) {
+        throw "Повторный аудит NTFS ACL не пройден."
+    }
+
+    # The helper must refuse to change permissions under the public repository.
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $repoRoot -Apply
+    if ($LASTEXITCODE -eq 0) {
+        throw "NTFS ACL tool согласился изменить ACL публичного репозитория."
+    }
+
+    # A junction inside the workspace must be detected before ACL mutation starts.
+    $junctionPath = Join-Path $workspace "pack/acl-reparse-probe"
+    New-Item -ItemType Junction -Path $junctionPath -Target $parent | Out-Null
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace -Apply
+    $junctionExitCode = $LASTEXITCODE
+    Remove-Item -LiteralPath $junctionPath -Force
+    if ($junctionExitCode -eq 0) {
+        throw "NTFS ACL tool не обнаружил junction внутри workspace."
+    }
+
+    $parentAclAfter = (Get-Acl -LiteralPath $parent).Sddl
+    if ($parentAclAfter -ne $parentAclBefore) {
+        throw "NTFS ACL tool неожиданно изменил ACL родительского каталога."
+    }
     foreach ($relative in @(
         "admin",
         "pack",
