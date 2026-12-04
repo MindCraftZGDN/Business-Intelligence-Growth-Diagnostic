@@ -166,6 +166,22 @@ if (!browserType) {
           }, initialEnvelope);
           const initialRead = await idbApi.readActive(secondDb);
 
+          const temporaryVaultContext = await cryptoApi.createVaultContext("Temporary Staging Guard Phrase 2026!");
+          const temporaryStagingEnvelope = await cryptoApi.seal(JSON.stringify({ value: "staging-lock" }), temporaryVaultContext, 1);
+          const temporaryStagingToken = "temporary-cas-staging-guard";
+          await idbApi.writeStaging(firstDb, temporaryStagingToken, temporaryStagingEnvelope);
+          const blockedCandidate = await cryptoApi.seal(JSON.stringify({ value: "must-wait-for-migration" }), oldContext, 2);
+          let casBlockedByStaging = false;
+          try {
+            await idbApi.compareAndSwap(firstDb, {
+              vaultId: oldContext.vaultId,
+              revision: 1
+            }, blockedCandidate);
+          } catch (error) {
+            casBlockedByStaging = error.name === "VaultStorageError";
+          }
+          await idbApi.deleteStaging(firstDb, temporaryStagingToken);
+
           const candidateA = await cryptoApi.seal(JSON.stringify({ value: "writer-A" }), oldContext, 2);
           const candidateB = await cryptoApi.seal(JSON.stringify({ value: "writer-B" }), oldContext, 2);
           const concurrentResults = await Promise.allSettled([
@@ -267,6 +283,7 @@ if (!browserType) {
           return {
             initialWriteRevision: initialWrite.revision,
             initialReadRevision: initialRead.revision,
+            casBlockedByStaging,
             fulfilledCount,
             conflictCount,
             winnerRevision: concurrentWinner.revision,
@@ -301,6 +318,7 @@ if (!browserType) {
 
       assert.equal(result.initialWriteRevision, 1);
       assert.equal(result.initialReadRevision, 1);
+      assert.equal(result.casBlockedByStaging, true);
       assert.equal(result.fulfilledCount, 1, "Ровно одна вкладка должна записать revision 2.");
       assert.equal(result.conflictCount, 1, "Вторая вкладка должна получить явный conflict.");
       assert.equal(result.winnerRevision, 2);
