@@ -6,6 +6,12 @@ $parent = Join-Path $tempRoot ("bigo-private-workspace-windows-" + [guid]::NewGu
 $workspace = Join-Path $parent "pilot"
 $aclTool = Join-Path $repoRoot "tools/harden-private-pilot-workspace.ps1"
 $parentAclBefore = $null
+$originalPSModulePath = $env:PSModulePath
+$windowsPowerShellModules = Join-Path $env:SystemRoot "System32/WindowsPowerShell/v1.0/Modules"
+if (-not (Test-Path -LiteralPath (Join-Path $windowsPowerShellModules "Microsoft.PowerShell.Security"))) {
+    throw "Не найден системный Microsoft.PowerShell.Security для Windows PowerShell 5.1."
+}
+$env:PSModulePath = @($windowsPowerShellModules, $originalPSModulePath) -join [System.IO.Path]::PathSeparator
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 $parentAclBefore = (Get-Acl -LiteralPath $parent).Sddl
 
@@ -207,6 +213,12 @@ try {
     Write-Host "Windows private workspace checks passed."
 }
 finally {
+    if ($null -eq $originalPSModulePath) {
+        Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+    }
+    else {
+        $env:PSModulePath = $originalPSModulePath
+    }
     if (Test-Path -LiteralPath $parent) {
         Remove-Item -LiteralPath $parent -Recurse -Force
     }
