@@ -37,7 +37,17 @@ test("exports fixed legacy keys and explicit migration/recovery methods", () => 
   ]);
   assert.equal(Migration.RECOVERY_PREFIX, "bigo_workbench_recovery_backup_");
   assert.equal(typeof Migration.migrateV4ToV5, "function");
+  assert.equal(typeof Migration.discardUnpromotedStaging, "function");
   assert.equal(typeof Migration.resumeCleanup, "function");
+});
+
+test("requires explicit confirmation before discarding an unpromoted staging record", async () => {
+  await assert.rejects(
+    () => Migration.discardUnpromotedStaging({
+      confirmDiscard: false
+    }),
+    /confirmDiscard=true/
+  );
 });
 
 test("validates normalized v4 and encrypted v5 state structures", () => {
