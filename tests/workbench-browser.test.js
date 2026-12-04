@@ -405,6 +405,37 @@ if (!browserType) {
           [keys[0]]: rawA,
           [keys[1]]: JSON.stringify({ schemaVersion: 3, legacy: true })
         });
+
+        const mismatchedStorage = new MemoryStorage({ [keys[0]]: rawA });
+        const mismatchedDb = await openFreshDb("mismatch");
+        let sourceMismatchRejected = false;
+        try {
+          const changedState = {
+            ...stateA,
+            diagnostic: stateA.diagnostic.map((row, index) =>
+              index === 0 ? { ...row, note: "state differs from raw" } : row
+            )
+          };
+          await migrationApi.migrateV4ToV5({
+            db: mismatchedDb,
+            storage: mismatchedStorage,
+            state: changedState,
+            sourceKey: keys[0],
+            sourceRaw: rawA,
+            normalizeSource: normalizeSourceA,
+            passphrase,
+            backupConfirmed: true,
+            legacyTabsClosed: true
+          });
+        } catch (error) {
+          sourceMismatchRejected = error.name === "MigrationConflictError";
+        }
+        const mismatchActive = await idbApi.readActive(mismatchedDb);
+        const mismatchStaging = await idbApi.readStagingRecord(mismatchedDb);
+        const mismatchStoragePreserved = mismatchedStorage.getItem(keys[0]) === rawA;
+        mismatchedDb.close();
+        await idbApi.deleteDatabase(mismatchedDb.name);
+
         const dbA = await openFreshDb("success");
         let happy;
         try {
@@ -590,7 +621,8 @@ if (!browserType) {
           await idbApi.deleteDatabase(dbD.name);
         }
 
-        return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked, orphanStaging };
+        return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked, orphanStaging,
+          sourceMismatchRejected, mismatchActive, mismatchStaging, mismatchStoragePreserved };
       });
 
       assert.equal(result.happy.revision, 1);
@@ -626,6 +658,10 @@ if (!browserType) {
       assert.equal(result.orphanStaging.remainingRecord, null);
       assert.equal(result.orphanStaging.activeVault, null);
       assert.equal(result.orphanStaging.legacyStorageUntouched, true);
+      assert.equal(result.sourceMismatchRejected, true);
+      assert.equal(result.mismatchActive, null);
+      assert.equal(result.mismatchStaging, null);
+      assert.equal(result.mismatchStoragePreserved, true);
     });
   });
 
