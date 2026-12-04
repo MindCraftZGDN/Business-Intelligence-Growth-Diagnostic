@@ -73,7 +73,7 @@ test("отклоняет отрицательную или некорректн�
   );
   assert.throws(
     () => VaultIDB.clearMigrationState(null, { vaultId: null, revision: 0 }),
-    /неотрицательным целым числом/
+    /положительную active revision/
   );
 });
 
