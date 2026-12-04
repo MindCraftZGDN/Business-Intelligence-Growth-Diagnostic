@@ -132,7 +132,10 @@ test("requires the same v4 normalizer used by loadState before accessing the vau
 });
 
 test("cleanup manifest accepts only ordered exact legacy keys and string/null values", () => {
-  const entries = Migration.STORAGE_KEYS.map(key => ({ key, value: null }));
+  const entries = Migration.STORAGE_KEYS.map((key, index) => ({
+    key,
+    value: index === 0 ? "source-raw-snapshot" : null
+  }));
   const valid = {
     format: Migration.CLEANUP_FORMAT,
     version: 1,
