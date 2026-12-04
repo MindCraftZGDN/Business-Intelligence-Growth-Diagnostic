@@ -621,8 +621,70 @@ if (!browserType) {
           await idbApi.deleteDatabase(dbD.name);
         }
 
+        const dbE = await openFreshDb("discard-promotion-race");
+        const dbE2 = await idbApi.openDatabase(dbE.name);
+        let raceOutcome;
+        try {
+          const racePassphrase = "Staging Promotion Race Phrase 2026!";
+          const raceContext = await cryptoApi.createVaultContext(racePassphrase);
+          const raceEnvelope = await cryptoApi.seal(JSON.stringify({ schemaVersion: 5, race: true }), raceContext, 1);
+          const raceManifest = await cryptoApi.seal(JSON.stringify({
+            format: "bigo-v4-plaintext-cleanup-manifest",
+            version: 1,
+            sourceKey: keys[0],
+            sourceSchemaVersion: 4,
+            entries: keys.map((key, index) => ({
+              key,
+              value: index === 0 ? "race-v4-snapshot" : null
+            }))
+          }), raceContext, 2);
+          const raceToken = "promotion-discard-race-2026";
+          await idbApi.writeStaging(dbE, raceToken, raceEnvelope);
+          const raceResults = await Promise.allSettled([
+            idbApi.promoteStaging(dbE, {
+              token: raceToken,
+              expectedVaultId: null,
+              expectedRevision: 0,
+              cleanupManifest: raceManifest
+            }),
+            migrationApi.discardUnpromotedStaging({
+              db: dbE2,
+              confirmDiscard: true
+            })
+          ]);
+          const promoteSuccess = raceResults[0].status === "fulfilled";
+          const discardSuccess = raceResults[1].status === "fulfilled" && raceResults[1].value.discarded === true;
+          const raceMarker = await idbApi.readMigrationState(dbE);
+          const raceStaging = await idbApi.readStagingRecord(dbE);
+          let raceActiveVaultId = null;
+          if (promoteSuccess) {
+            const verified = await idbApi.readActiveForMigrationVerification(dbE, {
+              vaultId: raceContext.vaultId,
+              revision: 1
+            });
+            raceActiveVaultId = verified.vaultId;
+          } else {
+            const active = await idbApi.readActive(dbE);
+            raceActiveVaultId = active ? active.vaultId : null;
+          }
+          raceOutcome = {
+            fulfilledCount: raceResults.filter(item => item.status === "fulfilled").length,
+            promoteSuccess,
+            discardSuccess,
+            markerPresent: raceMarker !== null,
+            stagingRemoved: raceStaging === null,
+            activeVaultId: raceActiveVaultId,
+            expectedVaultId: promoteSuccess ? raceContext.vaultId : null,
+            loserName: raceResults[promoteSuccess ? 1 : 0].reason?.name || null
+          };
+        } finally {
+          dbE2.close();
+          dbE.close();
+          await idbApi.deleteDatabase(dbE.name);
+        }
+
         return { happy, partial, wrongPasswordRejected, resumed, changedWrite, recoveryBlocked, orphanStaging,
-          sourceMismatchRejected, mismatchActive, mismatchStaging, mismatchStoragePreserved };
+          sourceMismatchRejected, mismatchActive, mismatchStaging, mismatchStoragePreserved, raceOutcome };
       });
 
       assert.equal(result.happy.revision, 1);
@@ -662,6 +724,16 @@ if (!browserType) {
       assert.equal(result.mismatchActive, null);
       assert.equal(result.mismatchStaging, null);
       assert.equal(result.mismatchStoragePreserved, true);
+      assert.equal(result.raceOutcome.fulfilledCount, 1);
+      assert.notEqual(result.raceOutcome.promoteSuccess, result.raceOutcome.discardSuccess);
+      assert.equal(result.raceOutcome.stagingRemoved, true);
+      if (result.raceOutcome.promoteSuccess) {
+        assert.equal(result.raceOutcome.markerPresent, true);
+        assert.equal(result.raceOutcome.activeVaultId, result.raceOutcome.expectedVaultId);
+      } else {
+        assert.equal(result.raceOutcome.markerPresent, false);
+        assert.equal(result.raceOutcome.activeVaultId, null);
+      }
     });
   });
 
