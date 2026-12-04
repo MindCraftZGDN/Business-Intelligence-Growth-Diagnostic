@@ -609,13 +609,16 @@ if (!browserType) {
           const orphanEnvelope = await cryptoApi.seal(JSON.stringify({ schemaVersion: 5 }), orphanContext, 1);
           const orphanToken = "orphan-staging-token-2026";
           await idbApi.writeStaging(dbD, orphanToken, orphanEnvelope);
-          orphanStaging = await migrationApi.discardUnpromotedStaging({
+          const discardedRecord = await migrationApi.discardUnpromotedStaging({
             db: dbD,
             confirmDiscard: true
           });
-          orphanStaging.remainingRecord = await idbApi.readStagingRecord(dbD);
-          orphanStaging.activeVault = await idbApi.readActive(dbD);
-          orphanStaging.legacyValuePreserved = stagingStorage.getItem(keys[0]) === rawA;
+          orphanStaging = {
+            ...discardedRecord,
+            remainingRecord: await idbApi.readStagingRecord(dbD),
+            activeVault: await idbApi.readActive(dbD),
+            legacyValuePreserved: stagingStorage.getItem(keys[0]) === rawA
+          };
         } finally {
           dbD.close();
           await idbApi.deleteDatabase(dbD.name);
