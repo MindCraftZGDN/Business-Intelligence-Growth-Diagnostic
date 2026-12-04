@@ -12,6 +12,7 @@
 
   const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
   const DEFAULT_ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+  const DEFAULT_LOCK_WARNING_MS = 60 * 1000;
   const DEFAULT_CHANNEL_NAME = "bigo-workbench-v5-session";
 
   class VaultSessionError extends Error {
@@ -114,6 +115,17 @@
     if (absoluteTimeoutMs < idleTimeoutMs) {
       fail("Absolute timeout не может быть меньше idle timeout.");
     }
+    const defaultWarningMs = Math.min(
+      DEFAULT_LOCK_WARNING_MS,
+      Math.floor(Math.min(idleTimeoutMs, absoluteTimeoutMs) / 4)
+    );
+    const lockWarningMs = validateTimeout(
+      options.lockWarningMs === undefined ? defaultWarningMs : options.lockWarningMs,
+      "Lock warning"
+    );
+    if (lockWarningMs >= idleTimeoutMs || lockWarningMs >= absoluteTimeoutMs) {
+      fail("Lock warning должен наступать раньше idle и absolute timeout.");
+    }
 
     const now = typeof options.now === "function" ? options.now : () => Date.now();
     const setTimer = typeof options.setTimeout === "function" ? options.setTimeout : setTimeout;
@@ -126,7 +138,8 @@
       onUnlocked: typeof options.onUnlocked === "function" ? options.onUnlocked : null,
       onLocked: typeof options.onLocked === "function" ? options.onLocked : null,
       onConflict: typeof options.onConflict === "function" ? options.onConflict : null,
-      onUnsaved: typeof options.onUnsaved === "function" ? options.onUnsaved : null
+      onUnsaved: typeof options.onUnsaved === "function" ? options.onUnsaved : null,
+      onLockWarning: typeof options.onLockWarning === "function" ? options.onLockWarning : null
     };
 
     let context = null;
@@ -140,6 +153,8 @@
     let stale = false;
     let dirty = false;
     let closed = false;
+    let idleWarningSent = false;
+    let absoluteWarningSent = false;
     let timer = null;
     let channel = null;
     let channelAvailable = false;
@@ -186,6 +201,7 @@
         revision: locked ? null : revision,
         idleTimeoutMs,
         absoluteTimeoutMs,
+        lockWarningMs,
         crossTabAvailable: channelAvailable
       });
     }
@@ -209,6 +225,8 @@
       lastActivityAt = 0;
       stale = false;
       dirty = false;
+      idleWarningSent = false;
+      absoluteWarningSent = false;
     }
 
     function lock(reason = "manual", broadcast = true) {
@@ -281,7 +299,9 @@
       const currentTime = now();
       const idleDeadline = lastActivityAt + idleTimeoutMs;
       const absoluteDeadline = createdAt + absoluteTimeoutMs;
-      const nextDeadline = Math.min(idleDeadline, absoluteDeadline);
+      const idleNext = idleWarningSent ? idleDeadline : Math.max(currentTime, idleDeadline - lockWarningMs);
+      const absoluteNext = absoluteWarningSent ? absoluteDeadline : Math.max(currentTime, absoluteDeadline - lockWarningMs);
+      const nextDeadline = Math.min(idleNext, absoluteNext);
       const delay = Math.max(0, nextDeadline - currentTime);
       timer = setTimer(() => {
         timer = null;
@@ -292,13 +312,34 @@
     function checkExpiry() {
       if (locked || closed) return false;
       const currentTime = now();
-      if (currentTime - createdAt >= absoluteTimeoutMs) {
+      const idleElapsed = currentTime - lastActivityAt;
+      const absoluteElapsed = currentTime - createdAt;
+      if (absoluteElapsed >= absoluteTimeoutMs) {
         lock("absolute-timeout");
         return false;
       }
-      if (currentTime - lastActivityAt >= idleTimeoutMs) {
+      if (idleElapsed >= idleTimeoutMs) {
         lock("idle-timeout");
         return false;
+      }
+
+      const idleRemaining = idleTimeoutMs - idleElapsed;
+      const absoluteRemaining = absoluteTimeoutMs - absoluteElapsed;
+      if (!absoluteWarningSent && absoluteRemaining <= lockWarningMs) {
+        absoluteWarningSent = true;
+        notify("onLockWarning", {
+          reason: "absolute-timeout",
+          timeRemainingMs: absoluteRemaining,
+          status: status()
+        });
+      }
+      if (!idleWarningSent && idleRemaining <= lockWarningMs) {
+        idleWarningSent = true;
+        notify("onLockWarning", {
+          reason: "idle-timeout",
+          timeRemainingMs: idleRemaining,
+          status: status()
+        });
       }
       scheduleExpiry();
       return true;
@@ -308,6 +349,7 @@
       if (locked || closed) return false;
       if (!checkExpiry()) return false;
       lastActivityAt = now();
+      idleWarningSent = false;
       scheduleExpiry();
       return true;
     }
@@ -377,6 +419,8 @@
       revision = committed.revision;
       createdAt = now();
       lastActivityAt = createdAt;
+      idleWarningSent = false;
+      absoluteWarningSent = false;
       locked = false;
       stale = false;
       dirty = false;
@@ -415,6 +459,8 @@
       revision = envelope.revision;
       createdAt = now();
       lastActivityAt = createdAt;
+      idleWarningSent = false;
+      absoluteWarningSent = false;
       locked = false;
       stale = false;
       dirty = false;
@@ -598,6 +644,7 @@
   return Object.freeze({
     DEFAULT_IDLE_TIMEOUT_MS,
     DEFAULT_ABSOLUTE_TIMEOUT_MS,
+    DEFAULT_LOCK_WARNING_MS,
     DEFAULT_CHANNEL_NAME,
     VaultSessionError,
     VaultSessionLockedError,
