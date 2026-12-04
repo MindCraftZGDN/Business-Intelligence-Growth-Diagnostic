@@ -2,6 +2,13 @@
 
 Все значимые изменения методологии и инструментария фиксируются здесь.
 
+- Добавлен изолированный `tools/bigo-vault-idb.js`: versioned IndexedDB stores `vault` и `control`, encrypted-envelope-only active/staging records и migration cleanup marker.
+- Реализован atomic revision compare-and-swap внутри одной readwrite transaction; параллельные вкладки с одинаковой исходной revision не могут выполнить silent last-write-wins.
+- Добавлен staging/read-back/promotion protocol: promotion атомарно переключает active envelope, удаляет staging и ставит `cleanupPending`; обычный read/CAS/staging-write блокируются до проверяемого cleanup marker reset.
+- Добавлены recovery API для чтения staging metadata после перезапуска и отдельный active-envelope verification path во время cleanupPending.
+- Browser E2E проверяет конкурентные подключения, conflict, staging token, atomic promotion, блокировку до cleanup и продолжение записи после cleanup; добавлены Node contract tests.
+- Adapter не подключён к Workbench UI; миграция v4→v5 и фактическое удаление plaintext localStorage legacy/recovery keys пока не реализованы.
+
 - Добавлен изолированный `tools/bigo-vault-crypto.js`: Web Crypto envelope v5 с PBKDF2-HMAC-SHA-256 (600 000), неэкспортируемым AES-256-GCM key, 96-bit IV и AAD для header.
 - Добавлены 12 тестов `tests/vault-crypto.test.js`: round-trip, wrong passphrase, tampering ciphertext/AAD, отказ от поддельного vault context, ограничения envelope, passphrase policy, размер payload и отсутствие открытого plaintext/пароля в envelope.
 - Криптографический модуль пока не подключён к Workbench и не является защищённым хранилищем; IndexedDB, миграция, revision transaction, session lock и CSP/XSS hardening ещё не реализованы.

@@ -31,7 +31,8 @@ if (!browserType) {
       const files = {
         "/bi-go-workbench.html": ["bi-go-workbench.html", "text/html; charset=utf-8"],
         "/bigo-core.js": ["bigo-core.js", "text/javascript; charset=utf-8"],
-        "/bigo-vault-crypto.js": ["bigo-vault-crypto.js", "text/javascript; charset=utf-8"]
+        "/bigo-vault-crypto.js": ["bigo-vault-crypto.js", "text/javascript; charset=utf-8"],
+        "/bigo-vault-idb.js": ["bigo-vault-idb.js", "text/javascript; charset=utf-8"]
       };
       const entry = files[pathname];
       if (!entry) {
@@ -132,6 +133,176 @@ if (!browserType) {
       assert.equal(result.aadTamperingRejected, true);
       assert.equal(result.envelopeContainsPlaintext, false);
       assert.equal(result.storageValue, null, "Изолированный crypto test не должен писать plaintext/local vault в Workbench storage.");
+    });
+  });
+
+  test("IndexedDB vault adapter сериализует конкурентные записи и защищает migration cleanup", async () => {
+    await withPage(async page => {
+      assert.equal(await page.evaluate(() => window.isSecureContext), true);
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-crypto.js" });
+      await page.addScriptTag({ url: baseUrl + "/bigo-vault-idb.js" });
+
+      const result = await page.evaluate(async () => {
+        const cryptoApi = window.BigoVaultCrypto;
+        const idbApi = window.BigoVaultIDB;
+        const nameBytes = new Uint8Array(16);
+        crypto.getRandomValues(nameBytes);
+        const databaseName = "bigo-v5-test-" + Array.from(nameBytes, b => b.toString(16).padStart(2, "0")).join("");
+        let firstDb = null;
+        let secondDb = null;
+
+        try {
+          firstDb = await idbApi.openDatabase(databaseName);
+          secondDb = await idbApi.openDatabase(databaseName);
+
+          const oldPassphrase = "IndexedDB Adapter Original Phrase 2026!";
+          const oldContext = await cryptoApi.createVaultContext(oldPassphrase);
+          const initialEnvelope = await cryptoApi.seal(JSON.stringify({ value: "initial" }), oldContext, 1);
+          const initialWrite = await idbApi.compareAndSwap(firstDb, {
+            vaultId: null,
+            revision: 0
+          }, initialEnvelope);
+          const initialRead = await idbApi.readActive(secondDb);
+
+          const candidateA = await cryptoApi.seal(JSON.stringify({ value: "writer-A" }), oldContext, 2);
+          const candidateB = await cryptoApi.seal(JSON.stringify({ value: "writer-B" }), oldContext, 2);
+          const concurrentResults = await Promise.allSettled([
+            idbApi.compareAndSwap(firstDb, { vaultId: oldContext.vaultId, revision: 1 }, candidateA),
+            idbApi.compareAndSwap(secondDb, { vaultId: oldContext.vaultId, revision: 1 }, candidateB)
+          ]);
+          const fulfilledCount = concurrentResults.filter(x => x.status === "fulfilled").length;
+          const rejected = concurrentResults.filter(x => x.status === "rejected");
+          const conflictCount = rejected.filter(x => x.reason && x.reason.name === "VaultConflictError").length;
+          const concurrentWinner = await idbApi.readActive(firstDb);
+          const winnerPlaintext = (await cryptoApi.open(concurrentWinner, oldPassphrase)).plaintext;
+
+          const newPassphrase = "IndexedDB Migrated Vault Phrase 2026!";
+          const newContext = await cryptoApi.createVaultContext(newPassphrase);
+          const stagedEnvelope = await cryptoApi.seal(JSON.stringify({ value: "migrated" }), newContext, 1);
+          const tokenBytes = new Uint8Array(16);
+          crypto.getRandomValues(tokenBytes);
+          const token = Array.from(tokenBytes, b => b.toString(16).padStart(2, "0")).join("");
+
+          await idbApi.writeStaging(firstDb, token, stagedEnvelope);
+          const stagedRead = await idbApi.readStaging(secondDb, token);
+          let wrongTokenRejected = false;
+          try {
+            await idbApi.promoteStaging(firstDb, {
+              token: token + "wrong",
+              expectedVaultId: concurrentWinner.vaultId,
+              expectedRevision: 2
+            });
+          } catch (error) {
+            wrongTokenRejected = error.name === "VaultConflictError";
+          }
+          const beforePromotion = await idbApi.readActive(secondDb);
+
+          const promotion = await idbApi.promoteStaging(firstDb, {
+            token,
+            expectedVaultId: concurrentWinner.vaultId,
+            expectedRevision: 2
+          });
+          const migrationState = await idbApi.readMigrationState(secondDb);
+          let normalReadBlocked = false;
+          try {
+            await idbApi.readActive(secondDb);
+          } catch (error) {
+            normalReadBlocked = error.name === "VaultStorageError";
+          }
+          const migrationVerification = await idbApi.readActiveForMigrationVerification(secondDb, {
+            vaultId: newContext.vaultId,
+            revision: 1
+          });
+          const migrationPlaintext = (await cryptoApi.open(migrationVerification, newPassphrase)).plaintext;
+
+          const attemptedUpdate = await cryptoApi.seal(JSON.stringify({ value: "must-not-write" }), newContext, 2);
+          let writeBlockedDuringCleanup = false;
+          try {
+            await idbApi.compareAndSwap(firstDb, {
+              vaultId: newContext.vaultId,
+              revision: 1
+            }, attemptedUpdate);
+          } catch (error) {
+            writeBlockedDuringCleanup = error.name === "VaultStorageError";
+          }
+
+          let mismatchedCleanupRejected = false;
+          try {
+            await idbApi.clearMigrationState(firstDb, {
+              vaultId: oldContext.vaultId,
+              revision: 1
+            });
+          } catch (error) {
+            mismatchedCleanupRejected = error.name === "VaultConflictError";
+          }
+          const markerBeforeClear = await idbApi.readMigrationState(firstDb);
+          const cleared = await idbApi.clearMigrationState(firstDb, {
+            vaultId: newContext.vaultId,
+            revision: 1
+          });
+          const markerAfterClear = await idbApi.readMigrationState(secondDb);
+          const finalActive = await idbApi.readActive(secondDb);
+          const postCleanupUpdate = await cryptoApi.seal(JSON.stringify({ value: "after-cleanup" }), newContext, 2);
+          const postCleanupWrite = await idbApi.compareAndSwap(firstDb, {
+            vaultId: newContext.vaultId,
+            revision: 1
+          }, postCleanupUpdate);
+
+          return {
+            initialWriteRevision: initialWrite.revision,
+            initialReadRevision: initialRead.revision,
+            fulfilledCount,
+            conflictCount,
+            winnerRevision: concurrentWinner.revision,
+            winnerValue: JSON.parse(winnerPlaintext).value,
+            stagedReadValue: stagedRead.vaultId,
+            expectedStagedVaultId: newContext.vaultId,
+            wrongTokenRejected,
+            beforePromotionVaultId: beforePromotion.vaultId,
+            oldVaultId: oldContext.vaultId,
+            promotionCleanupPending: promotion.cleanupPending,
+            migrationState: migrationState.stage,
+            normalReadBlocked,
+            migrationVerifiedVaultId: migrationVerification.vaultId,
+            migrationPlaintextValue: JSON.parse(migrationPlaintext).value,
+            writeBlockedDuringCleanup,
+            mismatchedCleanupRejected,
+            markerBeforeClear: markerBeforeClear.stage,
+            cleared,
+            markerAfterClear,
+            finalActiveVaultId: finalActive.vaultId,
+            finalActiveRevision: finalActive.revision,
+            postCleanupWriteRevision: postCleanupWrite.revision
+          };
+        } finally {
+          if (secondDb) secondDb.close();
+          if (firstDb) firstDb.close();
+          await idbApi.deleteDatabase(databaseName);
+        }
+      });
+
+      assert.equal(result.initialWriteRevision, 1);
+      assert.equal(result.initialReadRevision, 1);
+      assert.equal(result.fulfilledCount, 1, "Ровно одна вкладка должна записать revision 2.");
+      assert.equal(result.conflictCount, 1, "Вторая вкладка должна получить явный conflict.");
+      assert.equal(result.winnerRevision, 2);
+      assert.ok(["writer-A", "writer-B"].includes(result.winnerValue));
+      assert.equal(result.stagedReadValue, result.expectedStagedVaultId);
+      assert.equal(result.wrongTokenRejected, true);
+      assert.equal(result.beforePromotionVaultId, result.oldVaultId);
+      assert.equal(result.promotionCleanupPending, true);
+      assert.equal(result.migrationState, "cleanupPending");
+      assert.equal(result.normalReadBlocked, true);
+      assert.equal(result.migrationVerifiedVaultId, result.expectedStagedVaultId);
+      assert.equal(result.migrationPlaintextValue, "migrated");
+      assert.equal(result.writeBlockedDuringCleanup, true);
+      assert.equal(result.mismatchedCleanupRejected, true);
+      assert.equal(result.markerBeforeClear, "cleanupPending");
+      assert.equal(result.cleared, true);
+      assert.equal(result.markerAfterClear, null);
+      assert.equal(result.finalActiveVaultId, result.expectedStagedVaultId);
+      assert.equal(result.finalActiveRevision, 1);
+      assert.equal(result.postCleanupWriteRevision, 2);
     });
   });
 
