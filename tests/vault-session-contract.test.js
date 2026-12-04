@@ -1,0 +1,98 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Session = require("../tools/bigo-vault-session.js");
+
+function fakeDependencies() {
+  return {
+    cryptoApi: {
+      createVaultContext: async () => ({}),
+      seal: async () => ({}),
+      open: async () => ({})
+    },
+    idbApi: {
+      readActive: async () => null,
+      readMigrationState: async () => null,
+      readStagingRecord: async () => null,
+      compareAndSwap: async () => ({ vaultId: "vault", revision: 1 })
+    }
+  };
+}
+
+function fakeDb() {
+  return { name: "session-contract-db", transaction() {} };
+}
+
+function makeState(version = 5) {
+  return {
+    schemaVersion: version,
+    diagnostic: Array.from({ length: 9 }, () => ({})),
+    finance: {},
+    financeProvided: {},
+    priorities: [],
+    initiatives: [],
+    decisions: []
+  };
+}
+
+test("exports documented defaults and session controller operations", () => {
+  assert.equal(Session.DEFAULT_IDLE_TIMEOUT_MS, 15 * 60 * 1000);
+  assert.equal(Session.DEFAULT_ABSOLUTE_TIMEOUT_MS, 8 * 60 * 60 * 1000);
+  assert.equal(typeof Session.createSession, "function");
+  assert.equal(typeof Session.validateV5State, "function");
+});
+
+test("validates v5 state and rejects v4 or incomplete structures", () => {
+  assert.equal(Session.validateV5State(makeState()).schemaVersion, 5);
+  assert.throws(() => Session.validateV5State(makeState(4)), /схеме BI&GO Workbench v5/);
+  assert.throws(() => Session.validateV5State({ schemaVersion: 5, diagnostic: [] }), /схеме BI&GO Workbench v5/);
+});
+
+test("starts locked by default and refuses reads/writes until unlock", async () => {
+  const session = Session.createSession({
+    db: fakeDb(),
+    ...fakeDependencies(),
+    BroadcastChannelCtor: null,
+    document: null
+  });
+  assert.equal(session.getStatus().locked, true);
+  assert.equal(session.isUnlocked(), false);
+  assert.throws(() => session.getState(), /Vault заблокирован/);
+  assert.throws(() => session.getDraft(), /Vault заблокирован/);
+  await assert.rejects(() => session.save(makeState()), /Vault заблокирован/);
+  assert.equal(session.close(), true);
+  assert.equal(session.getStatus().locked, true);
+});
+
+test("rejects invalid idle/absolute timeout configuration", () => {
+  const deps = fakeDependencies();
+  assert.throws(() => Session.createSession({
+    db: fakeDb(),
+    ...deps,
+    idleTimeoutMs: 0,
+    BroadcastChannelCtor: null,
+    document: null
+  }), /Idle timeout/);
+  assert.throws(() => Session.createSession({
+    db: fakeDb(),
+    ...deps,
+    idleTimeoutMs: 200,
+    absoluteTimeoutMs: 100,
+    BroadcastChannelCtor: null,
+    document: null
+  }), /Absolute timeout не может быть меньше/);
+});
+
+test("uses database-scoped channel names unless an explicit name is provided", () => {
+  let firstName = null;
+  const channel = { postMessage() {}, close() {} };
+  const first = Session.createSession({
+    db: { ...fakeDb(), name: "first-db" },
+    ...fakeDependencies(),
+    createBroadcastChannel: name => { firstName = name; return channel; },
+    document: null
+  });
+  first.close();
+  assert.match(firstName, /first-db/);
+});
