@@ -41,6 +41,30 @@ jobs:
       - name: Запустить быстрые тесты
         run: node --test tests/*.test.js
 
+
+  windows-private-workspace:
+    name: Windows · private workspace and PowerShell examples
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Установить Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Проверить генератор workspace на Windows
+        run: node --test tests/private-pilot-workspace.test.js
+
+      - name: Проверить PowerShell-примеры и запуск manifest CLI
+        shell: pwsh
+        run: ./tests/private-pilot-workspace-windows.ps1
+
   browser-e2e:
     name: ${{ matrix.browser }} · Workbench E2E и доступность
     runs-on: ubuntu-latest
