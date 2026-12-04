@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
 
 function Get-WorkspaceObjects {
     param([Parameter(Mandatory = $true)][string]$Path)
