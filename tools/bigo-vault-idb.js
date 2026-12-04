@@ -529,6 +529,96 @@
     });
   }
 
+  function discardStagingIfUnpromoted(db, token) {
+    validateToken(token);
+    return new Promise((resolve, reject) => {
+      let failure = null;
+      let tx;
+      let activeLoaded = false;
+      let stagingLoaded = false;
+      let markerLoaded = false;
+      let activeRecord = null;
+      let stagingRecord = null;
+      let markerRecord = null;
+      let processed = false;
+      let discarded = false;
+
+      try {
+        tx = db.transaction([VAULT_STORE, CONTROL_STORE], "readwrite");
+        const vaultStore = tx.objectStore(VAULT_STORE);
+        const activeRequest = vaultStore.get(ACTIVE_SLOT);
+        const stagingRequest = vaultStore.get(STAGING_SLOT);
+        const markerRequest = tx.objectStore(CONTROL_STORE).get(MIGRATION_KEY);
+
+        const discardIfStillUnpromoted = () => {
+          if (processed || !activeLoaded || !stagingLoaded || !markerLoaded) return;
+          processed = true;
+
+          if (markerRecord) {
+            failure = conflict("Cleanup marker уже существует; staging мог быть частью завершённой promotion.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+          if (activeRecord) {
+            failure = conflict("Active vault уже существует; staging нельзя удалять как abandoned.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+          if (!stagingRecord) {
+            discarded = false;
+            return;
+          }
+          if (!isPlainObject(stagingRecord) ||
+              stagingRecord.slot !== STAGING_SLOT ||
+              stagingRecord.token !== token) {
+            failure = conflict("Staging token/record изменился; удаление отклонено.");
+            try { tx.abort(); } catch (error) {}
+            return;
+          }
+          try {
+            vaultStore.delete(STAGING_SLOT);
+            discarded = true;
+          } catch (error) {
+            failure = new VaultStorageError("Не удалось удалить abandoned staging.", error);
+            try { tx.abort(); } catch (abortError) {}
+          }
+        };
+
+        activeRequest.onsuccess = () => {
+          activeRecord = activeRequest.result || null;
+          activeLoaded = true;
+          discardIfStillUnpromoted();
+        };
+        stagingRequest.onsuccess = () => {
+          stagingRecord = stagingRequest.result || null;
+          stagingLoaded = true;
+          discardIfStillUnpromoted();
+        };
+        markerRequest.onsuccess = () => {
+          markerRecord = markerRequest.result || null;
+          markerLoaded = true;
+          discardIfStillUnpromoted();
+        };
+
+        activeRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить active vault перед удалением staging.", activeRequest.error);
+        };
+        stagingRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить staging перед удалением.", stagingRequest.error);
+        };
+        markerRequest.onerror = () => {
+          failure = new VaultStorageError("Не удалось проверить migration marker перед удалением staging.", markerRequest.error);
+        };
+
+        tx.oncomplete = () => resolve(discarded);
+        tx.onabort = () => reject(failure || new VaultStorageError("Удаление abandoned staging было отменено.", tx.error));
+        tx.onerror = () => {};
+      } catch (error) {
+        reject(new VaultStorageError("Не удалось начать atomic abandoned-staging transaction.", error));
+      }
+    });
+  }
+
   function promoteStaging(db, options) {
     if (!isPlainObject(options)) fail("Параметры staging promotion некорректны.");
     validateToken(options.token);
@@ -817,6 +907,7 @@
     readStagingRecord,
     readStaging,
     deleteStaging,
+    discardStagingIfUnpromoted,
     promoteStaging,
     readMigrationState,
     clearMigrationState
