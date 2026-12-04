@@ -120,6 +120,10 @@ try {
     if ($junctionExitCode -eq 0) {
         throw "NTFS ACL tool не обнаружил junction внутри workspace."
     }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $aclTool -WorkspacePath $workspace
+    if ($LASTEXITCODE -ne 0) {
+        throw "ACL изменились после отказа обрабатывать junction."
+    }
 
     $parentAclAfter = (Get-Acl -LiteralPath $parent).Sddl
     if ($parentAclAfter -ne $parentAclBefore) {
