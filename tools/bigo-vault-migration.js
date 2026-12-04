@@ -394,32 +394,78 @@
   }
 
   async function finishCleanup(options, dependencies, passphrase, expectedPlaintext) {
-    const verified = await verifyActiveVault(options, dependencies, passphrase, expectedPlaintext);
-    const removed = cleanupLegacyKeys(options.storage, verified.manifest);
-
-    await dependencies.idbApi.clearMigrationState(options.db, {
-      vaultId: verified.migrationState.vaultId,
-      revision: verified.migrationState.revision
-    });
-
-    const marker = await dependencies.idbApi.readMigrationState(options.db);
-    if (marker !== null) {
-      throw new MigrationCleanupPendingError("Migration marker остался после завершения очистки.");
+    let verified;
+    try {
+      verified = await verifyActiveVault(options, dependencies, passphrase, expectedPlaintext);
+    } catch (error) {
+      if (error instanceof MigrationConflictError &&
+          error.message.includes("Migration cleanup marker отсутствует")) {
+        throw error;
+      }
+      error.cleanupPending = true;
+      error.resumeRequired = true;
+      throw error;
     }
 
-    const active = await dependencies.idbApi.readActive(options.db);
-    if (!active ||
-        active.vaultId !== verified.migrationState.vaultId ||
-        active.revision !== verified.migrationState.revision) {
-      fail("После завершения cleanup активный encrypted vault не прошёл повторную проверку.");
+    let removed;
+    try {
+      removed = cleanupLegacyKeys(options.storage, verified.manifest);
+    } catch (error) {
+      if (error instanceof MigrationError) {
+        error.cleanupPending = true;
+        error.resumeRequired = true;
+        throw error;
+      }
+      throw new MigrationCleanupPendingError(
+        "Не удалось проверить или очистить legacy localStorage. Migration marker сохранён; повторите resumeCleanup().",
+        error
+      );
     }
 
-    return Object.freeze({
-      vaultId: active.vaultId,
-      revision: active.revision,
-      removedKeys: removed,
-      cleanupPending: false
-    });
+    try {
+      // Re-open the encrypted active record while the marker still blocks all ordinary readers/writers.
+      const preClearActive = await dependencies.idbApi.readActiveForMigrationVerification(options.db, {
+        vaultId: verified.migrationState.vaultId,
+        revision: verified.migrationState.revision
+      });
+      const preClearOpened = await dependencies.cryptoApi.open(preClearActive, passphrase);
+      validateV5State(JSON.parse(preClearOpened.plaintext));
+
+      await dependencies.idbApi.clearMigrationState(options.db, {
+        vaultId: verified.migrationState.vaultId,
+        revision: verified.migrationState.revision
+      });
+
+      const marker = await dependencies.idbApi.readMigrationState(options.db);
+      if (marker !== null) {
+        throw new MigrationCleanupPendingError("Migration marker остался после завершения очистки.");
+      }
+
+      const active = await dependencies.idbApi.readActive(options.db);
+      if (!active ||
+          active.vaultId !== verified.migrationState.vaultId ||
+          active.revision !== verified.migrationState.revision) {
+        fail("После завершения cleanup активный encrypted vault не прошёл повторную проверку.");
+      }
+
+      return Object.freeze({
+        vaultId: active.vaultId,
+        revision: active.revision,
+        removedKeys: removed,
+        cleanupPending: false
+      });
+    } catch (error) {
+      if (error instanceof MigrationConflictError ||
+          error instanceof MigrationCleanupPendingError) {
+        error.cleanupPending = true;
+        error.resumeRequired = true;
+        throw error;
+      }
+      throw new MigrationCleanupPendingError(
+        "Legacy keys очищены, но финальная проверка encrypted vault/cleanup marker не завершилась. Повторите recovery и не разблокируйте UI.",
+        error
+      );
+    }
   }
 
   async function migrateV4ToV5(options) {
